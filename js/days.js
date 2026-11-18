@@ -1,0 +1,88 @@
+// Les 24 jours du calendrier : pour chaque jour, sa ligne, son rôle et ses 3 options (espèce + couleur).
+// Construit à partir du plan validé (docs/plan-24-jours.md), selon les règles de docs/fleurs.md :
+// 3 options par jour ; jamais deux fois la même espèce (ni la même couleur) le même jour ; une espèce au plus
+// deux fois par ligne, dans deux couleurs différentes ; seulement des espèces disponibles au lot de la ligne,
+// dont une couleur naturelle est dans la palette de la ligne.
+//
+// `couleur` = indice dans la palette de la ligne (js/palettes.js, PALETTES[ligne].couleurs).
+// `espece` = identifiant d'une fiche de js/flowers.js (ou `jarre` / `potiche` / `rond` pour le vase du jour 1).
+// `message` = mot du jour, à rédiger par le fleuriste ; il sera encodé (base64) avant publication, jamais en clair.
+
+// Noms des couleurs de chaque palette (pour les pastilles et les libellés).
+export const NOMS_COULEURS = {"I":["rose pâle","rose","lilas","crème","sauge"],"II":["lilas vif","lilas clair","corail","rose vif","vert"],"III":["orange","jaune doré","rouge","crème","vert foncé"],"IV":["rouge","rouge vif","blanc","bordeaux","vert"]};
+
+export const ROLES = {
+  vase: 'Le vase',
+  vedette: 'Une grappe de grosses fleurs',
+  ligne: "La ligne qui donne l'élan",
+  folle: 'La touche folle qui retombe',
+};
+
+export const JOURS = {
+  // Ligne I (lot 1)
+  1: { ligne: 'I', lot: 1, role: 'vase', message: null, options: [{ espece: 'jarre', couleur: 1 }, { espece: 'potiche', couleur: 2 }, { espece: 'rond', couleur: 3 }] },
+  2: { ligne: 'I', lot: 1, role: 'vedette', message: null, options: [{ espece: 'dahlia', couleur: 1 }, { espece: 'anemone', couleur: 3 }, { espece: 'echinops', couleur: 2 }] },
+  3: { ligne: 'I', lot: 1, role: 'vedette', message: null, options: [{ espece: 'gomphrena', couleur: 0 }, { espece: 'hellebore', couleur: 3 }, { espece: 'scabieuse', couleur: 2 }] },
+  4: { ligne: 'I', lot: 1, role: 'vedette', message: null, options: [{ espece: 'dahlia', couleur: 3 }, { espece: 'anemone', couleur: 1 }, { espece: 'scabieuse', couleur: 0 }] },
+  5: { ligne: 'I', lot: 1, role: 'ligne', message: null, options: [{ espece: 'branche', couleur: 4 }, { espece: 'eremurus', couleur: 0 }, { espece: 'orchidee', couleur: 2 }] },
+  6: { ligne: 'I', lot: 1, role: 'folle', message: null, options: [{ espece: 'fritillaire', couleur: 2 }, { espece: 'fuchsia', couleur: 1 }, { espece: 'amarante', couleur: 4 }] },
+  // Ligne II (lot 2)
+  7: { ligne: 'II', lot: 2, role: 'vase', message: null, options: [{ espece: 'jarre', couleur: 2 }, { espece: 'potiche', couleur: 0 }, { espece: 'rond', couleur: 1 }] },
+  8: { ligne: 'II', lot: 2, role: 'vedette', message: null, options: [{ espece: 'dahlia', couleur: 2 }, { espece: 'nerine', couleur: 3 }, { espece: 'allium_schubertii', couleur: 0 }] },
+  9: { ligne: 'II', lot: 2, role: 'vedette', message: null, options: [{ espece: 'anemone', couleur: 0 }, { espece: 'echinops', couleur: 1 }, { espece: 'gomphrena', couleur: 2 }] },
+  10: { ligne: 'II', lot: 2, role: 'vedette', message: null, options: [{ espece: 'scabieuse', couleur: 3 }, { espece: 'dahlia', couleur: 0 }, { espece: 'allium_schubertii', couleur: 1 }] },
+  11: { ligne: 'II', lot: 2, role: 'ligne', message: null, options: [{ espece: 'eremurus', couleur: 2 }, { espece: 'kangourou', couleur: 3 }, { espece: 'orchidee', couleur: 0 }] },
+  12: { ligne: 'II', lot: 2, role: 'folle', message: null, options: [{ espece: 'nepenthes', couleur: 4 }, { espece: 'fuchsia', couleur: 3 }, { espece: 'amarante', couleur: 0 }] },
+  // Ligne III (lot 3)
+  13: { ligne: 'III', lot: 3, role: 'vase', message: null, options: [{ espece: 'jarre', couleur: 2 }, { espece: 'potiche', couleur: 0 }, { espece: 'rond', couleur: 4 }] },
+  14: { ligne: 'III', lot: 3, role: 'vedette', message: null, options: [{ espece: 'dahlia', couleur: 0 }, { espece: 'anemone', couleur: 3 }, { espece: 'leucospermum', couleur: 1 }] },
+  15: { ligne: 'III', lot: 3, role: 'vedette', message: null, options: [{ espece: 'gomphrena', couleur: 3 }, { espece: 'anemone', couleur: 2 }, { espece: 'leucospermum', couleur: 0 }] },
+  16: { ligne: 'III', lot: 3, role: 'vedette', message: null, options: [{ espece: 'dahlia', couleur: 3 }, { espece: 'gomphrena', couleur: 0 }, { espece: 'gloriosa', couleur: 2 }] },
+  17: { ligne: 'III', lot: 3, role: 'ligne', message: null, options: [{ espece: 'eremurus', couleur: 1 }, { espece: 'kangourou', couleur: 2 }, { espece: 'orchidee', couleur: 0 }] },
+  18: { ligne: 'III', lot: 3, role: 'folle', message: null, options: [{ espece: 'lanterne', couleur: 0 }, { espece: 'nepenthes', couleur: 4 }, { espece: 'gloriosa', couleur: 1 }] },
+  // Ligne IV (lot 4)
+  19: { ligne: 'IV', lot: 4, role: 'vase', message: null, options: [{ espece: 'jarre', couleur: 1 }, { espece: 'potiche', couleur: 0 }, { espece: 'rond', couleur: 2 }] },
+  20: { ligne: 'IV', lot: 4, role: 'vedette', message: null, options: [{ espece: 'protea', couleur: 1 }, { espece: 'anemone', couleur: 2 }, { espece: 'nerine', couleur: 0 }] },
+  21: { ligne: 'IV', lot: 4, role: 'vedette', message: null, options: [{ espece: 'dahlia', couleur: 2 }, { espece: 'leucospermum', couleur: 0 }, { espece: 'scabieuse', couleur: 3 }] },
+  22: { ligne: 'IV', lot: 4, role: 'vedette', message: null, options: [{ espece: 'gloriosa', couleur: 0 }, { espece: 'hellebore', couleur: 2 }, { espece: 'gomphrena', couleur: 1 }] },
+  23: { ligne: 'IV', lot: 4, role: 'ligne', message: null, options: [{ espece: 'kangourou', couleur: 0 }, { espece: 'heliconia', couleur: 1 }, { espece: 'orchidee', couleur: 2 }] },
+  24: { ligne: 'IV', lot: 4, role: 'folle', message: null, options: [{ espece: 'houx', couleur: 1 }, { espece: 'fuchsia', couleur: 2 }, { espece: 'amarante', couleur: 3 }] },
+};
+
+export const NB_JOURS = 24;
+
+// Ligne et lot d'un jour (1 à 24).
+export const ligneDuJour = (jour) => JOURS[jour]?.ligne;
+export const lotDuJour = (jour) => JOURS[jour]?.lot;
+
+// Filet de sécurité : si le lot d'un jour n'est pas encore publié, le tiroir du jour fonctionne quand même avec
+// des options génériques (espèces du lot 1 aux couleurs de la ligne) et le message court « la suite arrive ».
+// Jamais de tiroir cassé ou vide. Pour les lignes III et IV, peu d'espèces du lot 1 ont une couleur naturelle dans la palette :
+// certaines options sont hors catalogue (couleur non naturelle ou espèce non listée pour la ligne) : filet de sécurité seulement.
+export const MESSAGE_SUITE_ARRIVE = 'La suite arrive.';
+export const OPTIONS_PAR_DEFAUT = {
+  I: {
+    vase: JOURS[1].options,
+    vedette: [{ espece: 'dahlia', couleur: 1 }, { espece: 'anemone', couleur: 3 }, { espece: 'scabieuse', couleur: 2 }],
+    ligne: JOURS[5].options,
+    folle: JOURS[6].options,
+  },
+  II: {
+    vase: JOURS[7].options,
+    vedette: [{ espece: 'dahlia', couleur: 2 }, { espece: 'gomphrena', couleur: 3 }, { espece: 'anemone', couleur: 0 }],
+    ligne: [{ espece: 'eremurus', couleur: 2 }, { espece: 'orchidee', couleur: 0 }, { espece: 'branche', couleur: 4 }],
+    folle: [{ espece: 'fuchsia', couleur: 3 }, { espece: 'fritillaire', couleur: 1 }, { espece: 'amarante', couleur: 0 }],
+  },
+  III: {
+    vase: JOURS[13].options,
+    vedette: [{ espece: 'dahlia', couleur: 0 }, { espece: 'gomphrena', couleur: 2 }, { espece: 'anemone', couleur: 3 }],
+    ligne: [{ espece: 'eremurus', couleur: 1 }, { espece: 'orchidee', couleur: 0 }, { espece: 'branche', couleur: 4 }],
+    folle: [{ espece: 'amarante', couleur: 2 }, { espece: 'fuchsia', couleur: 3 }, { espece: 'fritillaire', couleur: 0 }],
+  },
+  IV: {
+    vase: JOURS[19].options,
+    vedette: [{ espece: 'dahlia', couleur: 2 }, { espece: 'gomphrena', couleur: 1 }, { espece: 'scabieuse', couleur: 3 }],
+    ligne: [{ espece: 'orchidee', couleur: 2 }, { espece: 'branche', couleur: 4 }, { espece: 'eremurus', couleur: 0 }],
+    folle: [{ espece: 'fuchsia', couleur: 2 }, { espece: 'amarante', couleur: 3 }, { espece: 'fritillaire', couleur: 0 }],
+  },
+};
