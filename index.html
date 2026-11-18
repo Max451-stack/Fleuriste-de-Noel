@@ -4,19 +4,39 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
-<title>Bonjour</title>
-<style>
-  html, body { height: 100%; margin: 0; }
-  body {
-    display: flex; align-items: center; justify-content: center;
-    background: radial-gradient(circle at 30% 20%, #F6EFE6, #E3C597);
-    color: #6E4A2E;
-    font-family: Georgia, "Times New Roman", serif;
+<meta name="theme-color" content="#E3C597">
+<title>Dahlia pompon</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="css/style.css">
+<script type="importmap">
+{
+  "imports": {
+    "three": "./vendor/three/three.module.js",
+    "three/addons/": "./vendor/three/addons/"
   }
-  h1 { font-weight: normal; font-size: 3rem; letter-spacing: 0.02em; }
-</style>
+}
+</script>
 </head>
 <body>
-<h1>Bonjour</h1>
+<div id="scene"></div>
+<div class="couche rayon"></div>
+<div class="couche vignette"></div>
+<div class="couche papier"></div>
+
+<header class="titre">
+  <h1>Dahlia pompon</h1>
+  <p>fais-le tourner du doigt</p>
+</header>
+
+<div class="actions">
+  <button id="nouvelle-graine" class="bouton" type="button">Nouvelle graine</button>
+</div>
+
+<div id="ips" class="ips" hidden></div>
+<div id="erreur" class="erreur" hidden>
+  <p>Ton navigateur n'affiche pas la 3D (WebGL indisponible).<br>Essaie avec Chrome ou Safari à jour.</p>
+</div>
+
+<script type="module" src="js/main.js"></script>
 </body>
 </html>

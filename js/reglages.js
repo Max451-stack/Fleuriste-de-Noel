@@ -1,0 +1,54 @@
+// Réglages par défaut de la scène. Le panneau ?debug=1 les modifie en direct ;
+// « copier les réglages » sort ce même objet en JSON.
+
+import { DAHLIA } from './palettes.js';
+
+export const REGLAGES_DEFAUT = {
+  graine: 7,
+  ligne: 'I',
+
+  // Couleurs du dahlia
+  couleurExterieur: DAHLIA.I.exterieur,
+  couleurCoeur: DAHLIA.I.coeur,
+  couleurPointe: DAHLIA.I.pointe,
+  profondeurBase: 0.52, // assombrissement à la base de chaque pétale (1 = aucun)
+
+  // Lumière
+  lumiereIntensite: 1.5,
+  lumiereAzimut: -38, // degrés, négatif = vient de la gauche
+  lumiereHauteur: 52, // degrés au-dessus de l'horizon
+  lumiereCouleur: '#FFE2B4',
+  ambiance: 0.5,
+  ciel: '#FFF0D8',
+  sol: '#B9A3C6',
+  enveloppe: 0.35, // lumière qui « enveloppe » les formes (douceur)
+  contreJour: 0.55,
+  transparence: 0.45,
+
+  // Pétales
+  petales: 230,
+  tailleTete: 0.4,
+  longueurPetale: 1.0,
+  largeurPetale: 1.0,
+  courbure: 1.0, // creux des pétales (en coupe)
+  incurvation: 0.35, // pointe qui se replie vers l'intérieur
+  irregularite: 0.5,
+  modeleBoule: 0.55, // l'éclairage suit la forme de boule (0 = chaque pétale pour lui seul)
+
+  // Ombres
+  ombres: true,
+  ombreForce: 0.55,
+  ombreDouceur: 1.0,
+
+  // Texture
+  grainPinceau: 0.55,
+  grainPapier: 0.22,
+
+  // Effets (chacun désactivable)
+  rayon: true,
+  poussieres: true,
+  balancement: true,
+  herbe: true,
+  densiteHerbe: 1.0,
+  vignette: true,
+};

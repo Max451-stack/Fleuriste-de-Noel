@@ -1,0 +1,508 @@
+// Matériaux peints sur mesure (ShaderMaterial) : lumière dorée enveloppante, ambiance chaude en haut
+// et plus fraîche en bas, contre-jour, grain de pinceau, ombres douces analytiques (sphères).
+// Tous les matériaux partagent le même objet d'uniformes : le panneau de réglages agit partout à la fois.
+
+import * as THREE from 'three';
+
+export const MAX_OMBRES = 4;
+
+export const U = {
+  uTemps: { value: 0 },
+  uLumDir: { value: new THREE.Vector3(-0.5, 0.7, 0.5).normalize() }, // vers la lumière
+  uLumCouleur: { value: new THREE.Color('#FFE2B4') },
+  uCiel: { value: new THREE.Color('#FFF0D8') },
+  uSol: { value: new THREE.Color('#B9A3C6') },
+  uAmbiance: { value: 0.6 },
+  uEnveloppe: { value: 0.55 },
+  uContreJour: { value: 0.55 },
+  uContreJourCouleur: { value: new THREE.Color('#FFD9A0') },
+  uTransparence: { value: 0.45 },
+  uGrain: { value: 0.55 },
+  uOmbre: { value: 0.55 },
+  uOmbreDouceur: { value: 1.0 },
+  uOmbres: { value: Array.from({ length: MAX_OMBRES }, () => new THREE.Vector4(0, -10, 0, 0)) },
+  uContact: { value: new THREE.Vector4(0, 0, 0, 0) }, // xyz pied de tige, w rayon de l'ombre de contact
+  uBalance: { value: 1.0 },
+};
+
+const GLSL_COMMUN = /* glsl */ `
+uniform float uTemps;
+uniform vec3 uLumDir;
+uniform vec3 uLumCouleur;
+uniform vec3 uCiel;
+uniform vec3 uSol;
+uniform float uAmbiance;
+uniform float uEnveloppe;
+uniform float uContreJour;
+uniform vec3 uContreJourCouleur;
+uniform float uTransparence;
+uniform float uGrain;
+uniform float uOmbre;
+uniform float uOmbreDouceur;
+uniform vec4 uOmbres[${MAX_OMBRES}];
+uniform vec4 uContact;
+
+float hash13(vec3 p) {
+  p = fract(p * 0.1031);
+  p += dot(p, p.zyx + 31.32);
+  return fract((p.x + p.y) * p.z);
+}
+float bruit(vec3 p) {
+  vec3 i = floor(p);
+  vec3 f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(
+    mix(mix(hash13(i), hash13(i + vec3(1.0, 0.0, 0.0)), f.x),
+        mix(hash13(i + vec3(0.0, 1.0, 0.0)), hash13(i + vec3(1.0, 1.0, 0.0)), f.x), f.y),
+    mix(mix(hash13(i + vec3(0.0, 0.0, 1.0)), hash13(i + vec3(1.0, 0.0, 1.0)), f.x),
+        mix(hash13(i + vec3(0.0, 1.0, 1.0)), hash13(i + vec3(1.0, 1.0, 1.0)), f.x), f.y), f.z);
+}
+float fbm(vec3 p) {
+  float s = 0.0;
+  float a = 0.5;
+  for (int i = 0; i < 3; i++) { s += a * bruit(p); p *= 2.03; a *= 0.5; }
+  return s / 0.875;
+}
+
+// Lumière principale enveloppante + ambiance ciel/sol + contre-jour sur les bords.
+vec3 eclairer(vec3 albedo, vec3 N, vec3 V, float ao, float masqueBord) {
+  float ndl = dot(N, uLumDir);
+  float diff = clamp((ndl + uEnveloppe) / (1.0 + uEnveloppe), 0.0, 1.0);
+  vec3 amb = mix(uSol, uCiel, N.y * 0.5 + 0.5) * uAmbiance;
+  vec3 c = albedo * (amb * ao + uLumCouleur * diff * mix(0.45, 1.0, ao));
+  float fres = pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 3.0);
+  float dos = clamp(dot(-V, uLumDir) * 0.5 + 0.6, 0.0, 1.0);
+  c += uContreJourCouleur * uContreJour * fres * dos * masqueBord * (0.4 + 0.6 * ao) * 0.6;
+  return c;
+}
+
+// Ombre douce portée par des sphères (têtes de fleurs) : pénombre qui s'élargit avec la distance.
+float ombreSpheres(vec3 P) {
+  float s = 1.0;
+  for (int i = 0; i < ${MAX_OMBRES}; i++) {
+    vec4 o = uOmbres[i];
+    if (o.w <= 0.0) continue;
+    vec3 d = o.xyz - P;
+    float t = dot(d, uLumDir);
+    if (t <= 0.0) continue;
+    float dist = length(d - uLumDir * t);
+    float pen = o.w * (0.25 + uOmbreDouceur * (0.35 + 0.45 * t / o.w * 0.25));
+    float occ = 1.0 - smoothstep(o.w * 0.15, o.w + pen, dist);
+    s *= 1.0 - occ * uOmbre;
+    // Occlusion du ciel juste sous la tête : tache très douce à la verticale.
+    float h = o.y - P.y;
+    if (h > 0.0) {
+      float dv = length(o.xz - P.xz);
+      float rv = o.w * (1.0 + 0.6 * h);
+      s *= 1.0 - uOmbre * 0.45 * (1.0 - smoothstep(0.0, rv * 1.4, dv)) / (1.0 + h * 0.8);
+    }
+  }
+  return s;
+}
+
+// Ombre de contact floue autour du pied de la tige.
+float ombreContact(vec3 P) {
+  if (uContact.w <= 0.0) return 1.0;
+  float d = length(P.xz - uContact.xz);
+  return mix(1.0 - 0.55 * uOmbre * 1.4, 1.0, smoothstep(0.0, uContact.w, d));
+}
+`;
+
+const SORTIE = /* glsl */ `
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+`;
+
+// ---------- Pétales (instanciés, forme calculée dans le shader) ----------
+
+const PETALE_VERT = /* glsl */ `
+attribute vec4 aForme;   // longueur, demi-largeur, courbure (rad), incurvation
+attribute vec3 aCouleur; // couleur du pétale (linéaire)
+attribute vec4 aDivers;  // occlusion, graine, mélange vers la pointe, -
+uniform float uLongueur;
+uniform float uLargeur;
+uniform float uCourbure;
+uniform float uIncurvation;
+varying vec2 vUV;
+varying vec3 vN;
+varying vec3 vW;
+varying vec3 vCol;
+varying vec4 vDiv;
+varying vec3 vBoule;
+
+vec3 petale(float u, float v) {
+  float L = aForme.x * uLongueur;
+  float W = aForme.y * uLargeur;
+  float c = max(aForme.z * uCourbure, 0.03);
+  float b = aForme.w * uIncurvation;
+  // Cornet : largeur presque constante, bout ouvert et arrondi (le dos dépasse, les bords reculent).
+  float hw = W * mix(0.6, 1.0, smoothstep(0.0, 0.45, u));
+  float rho = hw / c;
+  float th = v * c;
+  float bout = 1.0 - 0.3 * v * v - 0.08 * v * v * v * v;
+  vec3 p = vec3(rho * sin(th), u * L * bout, rho * (1.0 - cos(th)));
+  p.z += b * u * u * L * 0.5;    // le bout se replie légèrement vers le creux
+  return p;
+}
+
+void main() {
+  float u = uv.x;
+  float v = uv.y * 2.0 - 1.0;
+  vec3 p = petale(u, v);
+  float e = 0.03;
+  float uu = clamp(u, e, 1.0 - e);
+  vec3 du = petale(uu + e, v) - petale(uu - e, v);
+  vec3 dv = petale(uu, min(v + e, 1.0)) - petale(uu, max(v - e, -1.0));
+  vec3 n = normalize(cross(du, dv));
+  mat4 m = modelMatrix * instanceMatrix;
+  vec4 w = m * vec4(p, 1.0);
+  vW = w.xyz;
+  vN = normalize(mat3(m) * n);
+  vBoule = normalize(w.xyz - (modelMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz);
+  vUV = vec2(u, v);
+  vCol = aCouleur;
+  vDiv = aDivers;
+  gl_Position = projectionMatrix * viewMatrix * w;
+}
+`;
+
+const PETALE_FRAG = /* glsl */ `
+${GLSL_COMMUN}
+uniform vec3 uPointe;
+uniform float uProfondeur;
+uniform float uSol0; // 1 = pétale tombé au sol (reçoit les ombres)
+uniform float uBoule; // part de la forme de boule dans l'éclairage (modelé d'ensemble)
+varying vec2 vUV;
+varying vec3 vN;
+varying vec3 vW;
+varying vec3 vCol;
+varying vec4 vDiv;
+varying vec3 vBoule;
+
+void main() {
+  bool dedans = !gl_FrontFacing;
+  vec3 N = normalize(vN);
+  if (dedans) N = -N;
+  float kb = uSol0 > 0.5 ? 0.0 : uBoule;
+  N = normalize(mix(N, normalize(vBoule), kb));
+  vec3 V = normalize(cameraPosition - vW);
+  float u = vUV.x;
+  float av = abs(vUV.y);
+
+  // Dégradé par pétale : base sombre et saturée, pointe claire et lumineuse.
+  vec3 base = vCol * uProfondeur;
+  float lb = dot(base, vec3(0.299, 0.587, 0.114));
+  base = mix(vec3(lb), base, 1.25);
+  vec3 pointe = mix(vCol, uPointe, vDiv.z);
+  vec3 alb = mix(base, vCol, smoothstep(0.0, 0.55, u));
+  alb = mix(alb, pointe, smoothstep(0.55, 1.0, u));
+
+  // Grain de pinceau : traînées dans le sens du pétale + grain fin.
+  float trait = bruit(vec3(u * 3.0, vUV.y * 7.0, vDiv.y * 31.0));
+  float grain = fbm(vW * 70.0);
+  alb *= 1.0 + uGrain * ((trait - 0.5) * 0.32 + (grain - 0.5) * 0.28);
+
+  float ao = vDiv.x * mix(0.42, 1.0, smoothstep(0.0, 0.75, u));
+  if (dedans) ao *= mix(0.72, 1.0, smoothstep(0.25, 1.0, av * 0.55 + u * 0.6));
+
+  vec3 c = eclairer(alb, N, V, ao, 1.0);
+
+  // Lumière qui traverse le pétale (pointes surtout).
+  float tr = clamp(dot(-N, uLumDir), 0.0, 1.0);
+  c += pointe * uLumCouleur * tr * uTransparence * (0.25 + 0.75 * u) * 0.55;
+
+  // Liseré lumineux au bord du pétale.
+  float bord = smoothstep(0.85, 1.0, max(av, u));
+  c += uContreJourCouleur * uContreJour * bord * 0.09 * ao;
+
+  if (uSol0 > 0.5) c *= ombreSpheres(vW);
+
+  gl_FragColor = vec4(c, 1.0);
+  ${SORTIE}
+}
+`;
+
+export function materiauPetale(extra = {}) {
+  return new THREE.ShaderMaterial({
+    uniforms: {
+      ...U,
+      uLongueur: { value: 1 },
+      uLargeur: { value: 1 },
+      uCourbure: { value: 1 },
+      uIncurvation: { value: 0.35 },
+      uPointe: { value: new THREE.Color('#F6EFE6') },
+      uProfondeur: { value: 0.62 },
+      uSol0: { value: 0 },
+      uBoule: { value: 0.55 },
+      ...extra,
+    },
+    vertexShader: PETALE_VERT,
+    fragmentShader: PETALE_FRAG,
+    side: THREE.DoubleSide,
+  });
+}
+
+// ---------- Îlot de mousse (dessus en mousse, tranche de terre) ----------
+
+const ILOT_VERT = /* glsl */ `
+varying vec3 vN;
+varying vec3 vW;
+varying vec3 vL;
+void main() {
+  vec4 w = modelMatrix * vec4(position, 1.0);
+  vW = w.xyz;
+  vL = position;
+  vN = normalize(mat3(modelMatrix) * normal);
+  gl_Position = projectionMatrix * viewMatrix * w;
+}
+`;
+
+const ILOT_FRAG = /* glsl */ `
+${GLSL_COMMUN}
+uniform vec3 uMousseClaire;
+uniform vec3 uMousse;
+uniform vec3 uMousseSombre;
+uniform vec3 uTerreHaut;
+uniform vec3 uTerre;
+uniform vec3 uTerreBas;
+uniform vec3 uCaillou;
+uniform float uRayon;
+uniform float uProfondeurIlot;
+varying vec3 vN;
+varying vec3 vW;
+varying vec3 vL;
+
+void main() {
+  vec3 N = normalize(vN);
+  vec3 V = normalize(cameraPosition - vW);
+  float r = length(vL.xz) / uRayon;
+  float ang = atan(vL.z, vL.x);
+  vec3 dirA = vec3(cos(ang), 0.0, sin(ang));
+
+  // Mousse : touffes claires et creux sombres, bord plus sombre.
+  float n1 = fbm(vL * 7.0);
+  float n2 = bruit(vL * 34.0);
+  float n3 = bruit(vL * 90.0);
+  vec3 mousse = mix(uMousseClaire, uMousse, smoothstep(0.0, 0.9, r + (n1 - 0.5) * 0.8));
+  mousse = mix(mousse, uMousseSombre, smoothstep(0.85, 1.05, r) * 0.6 + smoothstep(0.5, 0.85, n2) * 0.45);
+  mousse = mix(mousse, uMousseClaire * 1.04, smoothstep(0.66, 0.92, n3) * 0.3);
+  mousse *= 0.82;
+
+  // Terre : dégradé vertical, strates, cailloux.
+  float prof = clamp(-vL.y / uProfondeurIlot, 0.0, 1.0);
+  vec3 terre = mix(uTerreHaut, uTerre, smoothstep(0.0, 0.45, prof));
+  terre = mix(terre, uTerreBas, smoothstep(0.45, 1.0, prof));
+  float strate = bruit(dirA * 2.5 + vec3(0.0, vL.y * 26.0, 0.0));
+  terre *= 0.86 + 0.26 * strate;
+  float cail = smoothstep(0.8, 0.86, bruit(dirA * 26.0 + vec3(0.0, vL.y * 70.0, 5.0)));
+  terre = mix(terre, uCaillou * 0.75, cail * 0.45);
+
+  // La mousse déborde un peu sur la tranche, de façon irrégulière.
+  float rideau = 0.035 + 0.06 * bruit(dirA * 3.0 + vec3(7.0));
+  float m = smoothstep(-rideau - 0.012, -rideau + 0.012, vL.y);
+  vec3 alb = mix(terre, mousse, m);
+  alb *= 1.0 + uGrain * (fbm(vW * 45.0) - 0.5) * 0.35;
+
+  float ao = mix(0.85, 1.0, m);
+  // Dessous de l'îlot dans l'ombre.
+  ao *= mix(0.45, 1.0, smoothstep(-1.0, -0.2, N.y));
+  vec3 c = eclairer(alb, N, V, ao, 0.35 * m);
+  c *= ombreSpheres(vW) * mix(1.0, ombreContact(vW), m);
+  gl_FragColor = vec4(c, 1.0);
+  ${SORTIE}
+}
+`;
+
+export function materiauIlot(couleurs, rayon, profondeur) {
+  const c = (h) => ({ value: new THREE.Color(h) });
+  return new THREE.ShaderMaterial({
+    uniforms: {
+      ...U,
+      uMousseClaire: c(couleurs.mousseClaire), uMousse: c(couleurs.mousse), uMousseSombre: c(couleurs.mousseSombre),
+      uTerreHaut: c(couleurs.terreHaut), uTerre: c(couleurs.terre), uTerreBas: c(couleurs.terreBas), uCaillou: c(couleurs.caillou),
+      uRayon: { value: rayon }, uProfondeurIlot: { value: profondeur },
+    },
+    vertexShader: ILOT_VERT,
+    fragmentShader: ILOT_FRAG,
+  });
+}
+
+// ---------- Matériau peint générique (tige, feuilles, sépales, cailloux) ----------
+
+const PEINT_VERT = /* glsl */ `
+varying vec3 vN;
+varying vec3 vW;
+varying vec2 vUv;
+void main() {
+  vec4 w = modelMatrix * vec4(position, 1.0);
+  vW = w.xyz;
+  vUv = uv;
+  vN = normalize(mat3(modelMatrix) * normal);
+  gl_Position = projectionMatrix * viewMatrix * w;
+}
+`;
+
+const PEINT_FRAG = /* glsl */ `
+${GLSL_COMMUN}
+uniform vec3 uA;
+uniform vec3 uB;
+uniform float uMode;    // 0 tige, 1 feuille, 2 caillou
+uniform float uOmbrage; // reçoit les ombres des têtes
+varying vec3 vN;
+varying vec3 vW;
+varying vec2 vUv;
+
+void main() {
+  vec3 N = normalize(vN);
+  if (!gl_FrontFacing) N = -N;
+  vec3 V = normalize(cameraPosition - vW);
+  vec3 alb = mix(uA, uB, smoothstep(0.0, 1.0, vUv.x));
+  float ao = 1.0;
+  float bordMasque = 0.6;
+  if (uMode < 0.5) {
+    ao = mix(0.55, 1.0, smoothstep(0.0, 0.25, vUv.x));
+  } else if (uMode < 1.5) {
+    float dc = abs(vUv.y - 0.5) * 2.0;
+    float nervure = 1.0 - smoothstep(0.0, 0.07, dc);
+    alb = mix(alb, uB * 1.1, nervure * 0.45);
+    float veines = smoothstep(0.86, 0.97, sin((vUv.x * 9.0 - dc * 3.2) * 3.14159) * 0.5 + 0.5) * (1.0 - nervure);
+    alb = mix(alb, uA * 0.85, veines * 0.25);
+    alb = mix(alb, uB * 1.08, smoothstep(0.75, 1.0, dc) * 0.35);
+    ao = mix(0.6, 1.0, smoothstep(0.0, 0.3, vUv.x));
+    bordMasque = 1.0;
+  } else {
+    alb *= 0.85 + 0.3 * fbm(vW * 30.0);
+  }
+  alb *= 1.0 + uGrain * (fbm(vW * 60.0) - 0.5) * 0.3;
+  vec3 c = eclairer(alb, N, V, ao, bordMasque);
+  float tr = clamp(dot(-N, uLumDir), 0.0, 1.0);
+  if (uMode > 0.5 && uMode < 1.5) c += uB * uLumCouleur * tr * uTransparence * 0.35;
+  if (uOmbrage > 0.5) c *= ombreSpheres(vW);
+  gl_FragColor = vec4(c, 1.0);
+  ${SORTIE}
+}
+`;
+
+export function materiauPeint(a, b, mode, ombrage = true) {
+  return new THREE.ShaderMaterial({
+    uniforms: {
+      ...U,
+      uA: { value: new THREE.Color(a) }, uB: { value: new THREE.Color(b) },
+      uMode: { value: mode }, uOmbrage: { value: ombrage ? 1 : 0 },
+    },
+    vertexShader: PEINT_VERT,
+    fragmentShader: PEINT_FRAG,
+    side: THREE.DoubleSide,
+  });
+}
+
+// ---------- Brins d'herbe (instanciés, balancement dans le shader) ----------
+
+const HERBE_VERT = /* glsl */ `
+attribute vec4 aHerbe; // hauteur, inclinaison, graine, teinte
+uniform float uBalance;
+uniform float uTemps;
+varying float vH;
+varying float vTeinte;
+varying vec3 vW;
+void main() {
+  float h = uv.y;
+  vec3 p = position;
+  p.y *= aHerbe.x;
+  float ventx = sin(uTemps * 1.3 + aHerbe.z * 6.28) * 0.5 + sin(uTemps * 2.1 + aHerbe.z * 17.0) * 0.25;
+  p.x += (aHerbe.y + ventx * 0.12 * uBalance) * h * h * aHerbe.x;
+  vec4 w = modelMatrix * instanceMatrix * vec4(p, 1.0);
+  vW = w.xyz;
+  vH = h;
+  vTeinte = aHerbe.w;
+  gl_Position = projectionMatrix * viewMatrix * w;
+}
+`;
+
+const HERBE_FRAG = /* glsl */ `
+${GLSL_COMMUN}
+uniform vec3 uH0;
+uniform vec3 uH1;
+uniform vec3 uH2;
+uniform vec3 uPointeHerbe;
+varying float vH;
+varying float vTeinte;
+varying vec3 vW;
+void main() {
+  vec3 base = vTeinte < 0.33 ? uH0 : (vTeinte < 0.66 ? uH1 : uH2);
+  vec3 alb = mix(base * 0.7, mix(base, uPointeHerbe, 0.45), vH);
+  vec3 N = normalize(vec3(-0.2, 1.0, 0.35));
+  vec3 V = normalize(cameraPosition - vW);
+  vec3 c = eclairer(alb, N, V, mix(0.6, 1.0, vH), 0.0);
+  c += uContreJourCouleur * uContreJour * vH * vH * 0.12;
+  c *= ombreSpheres(vW);
+  gl_FragColor = vec4(c, 1.0);
+  ${SORTIE}
+}
+`;
+
+export function materiauHerbe(couleurs, pointe) {
+  return new THREE.ShaderMaterial({
+    uniforms: {
+      ...U,
+      uH0: { value: new THREE.Color(couleurs[0]) }, uH1: { value: new THREE.Color(couleurs[1]) },
+      uH2: { value: new THREE.Color(couleurs[2]) }, uPointeHerbe: { value: new THREE.Color(pointe) },
+    },
+    vertexShader: HERBE_VERT,
+    fragmentShader: HERBE_FRAG,
+    side: THREE.DoubleSide,
+  });
+}
+
+// ---------- Ombre floue sous l'îlot ----------
+
+export function materiauOmbreSol() {
+  return new THREE.ShaderMaterial({
+    uniforms: { uForce: { value: 0.4 }, uCouleur: { value: new THREE.Color('#3A2414') } },
+    vertexShader: /* glsl */ `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: /* glsl */ `
+      uniform float uForce; uniform vec3 uCouleur; varying vec2 vUv;
+      void main() {
+        float d = length(vUv * 2.0 - 1.0);
+        float a = uForce * (1.0 - smoothstep(0.25, 1.0, d));
+        gl_FragColor = vec4(uCouleur, a);
+        ${SORTIE}
+      }`,
+    transparent: true,
+    depthWrite: false,
+  });
+}
+
+// ---------- Poussières lumineuses ----------
+
+export function materiauPoussieres() {
+  return new THREE.ShaderMaterial({
+    uniforms: { uTemps: U.uTemps, uTaille: { value: 40 }, uCouleur: { value: new THREE.Color('#FFF4DC') } },
+    vertexShader: /* glsl */ `
+      attribute float aGraine;
+      uniform float uTemps; uniform float uTaille;
+      varying float vA;
+      void main() {
+        vec3 p = position;
+        float t = uTemps * 0.05 + aGraine * 10.0;
+        p.x += sin(t * 1.7 + aGraine * 30.0) * 0.12;
+        p.y += mod(t * 0.6, 1.0) * 0.5 - 0.25;
+        p.z += cos(t * 1.3 + aGraine * 12.0) * 0.12;
+        vec4 mv = modelViewMatrix * vec4(p, 1.0);
+        gl_Position = projectionMatrix * mv;
+        gl_PointSize = uTaille * (0.4 + aGraine) / -mv.z;
+        vA = 0.35 + 0.5 * sin(uTemps * 0.8 + aGraine * 40.0) * 0.5 + 0.25;
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform vec3 uCouleur; varying float vA;
+      void main() {
+        float d = length(gl_PointCoord - 0.5) * 2.0;
+        float a = (1.0 - smoothstep(0.0, 1.0, d)) * vA;
+        gl_FragColor = vec4(uCouleur, a);
+        ${SORTIE}
+      }`,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+}
