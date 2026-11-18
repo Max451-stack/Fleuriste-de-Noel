@@ -8,7 +8,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { U, MAX_OMBRES, materiauPoussieres } from './materiaux.js';
 import { construirePlante } from './dahlia.js';
 import { construireIlot } from './ilot.js';
-import { construireVase, SILHOUETTES, MOTIFS } from './vase.js';
+import { construireVase, orienterOmbreVase, SILHOUETTES, MOTIFS } from './vase.js';
 import { DECOR, DAHLIA } from './palettes.js';
 import { REGLAGES_DEFAUT, couleursVase } from './reglages.js';
 import { creerAleatoire as creerAleatoireLocal } from './aleatoire.js';
@@ -194,6 +194,8 @@ export function appliquerReglages() {
     u.uAccent.value.set(r.vaseAccent);
     u.uRebond.value.set(DECOR.mousse);
     u.uVernis.value = r.vaseVernis;
+    orienterOmbreVase(vase);
+    vase.userData.ombreSol.material.uniforms.uForce.value = r.ombres ? 0.62 * r.ombreForce / 0.55 : 0.1;
   }
 
   const mats = [...(plante?.userData.materiauxPetales || []), ...(ilot?.userData.materiauxPetales || [])];

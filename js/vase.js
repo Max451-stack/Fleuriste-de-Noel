@@ -3,7 +3,7 @@
 // Le matériau est celui du site (materiaux.js) : mêmes uniformes partagés, même lumière dorée.
 
 import * as THREE from 'three';
-import { materiauVase } from './materiaux.js';
+import { materiauVase, materiauOmbreSol, U } from './materiaux.js';
 
 // Profils de la maquette (scenes.py, PROFILES) : [u depuis le col (0) jusqu'au pied (1), rayon relatif à la hauteur].
 export const SILHOUETTES = {
@@ -211,6 +211,20 @@ function peindreMasque(motif, rayonA, rng) {
   return tex;
 }
 
+// Place l'ombre portée du vase selon la direction de la lumière (uniforme partagé).
+export function orienterOmbreVase(vase) {
+  const { ombreSol, rayonMax: R, hauteur: h } = vase.userData;
+  const dx = -U.uLumDir.value.x;
+  const dz = -U.uLumDir.value.z;
+  const horiz = Math.hypot(dx, dz) || 1e-4;
+  const k = THREE.MathUtils.clamp(horiz / Math.max(U.uLumDir.value.y, 0.05), 0.2, 2.5);
+  const longueur = 2.3 * R + 0.9 * h * k;
+  ombreSol.rotation.y = Math.atan2(-dz, dx);
+  ombreSol.scale.set(longueur * 1.3, R * 2.7, 1);
+  const decalage = longueur / 2 - R * 0.85;
+  ombreSol.position.set((dx / horiz) * decalage, 0.016, (dz / horiz) * decalage);
+}
+
 // ---------- Vase ----------
 // Réglages lus : vase, vaseMotif, vaseHauteur, vaseLargeur (ventre), vaseCol, irregularite.
 // Origine = centre du pied. uv.x = angle (0..1) ; uv.y = hauteur relative (0..1) sur la paroi,
@@ -332,6 +346,12 @@ export function construireVase(r, rng) {
   const groupe = new THREE.Group();
   groupe.add(maille);
 
+  // Ombre portée douce sur la mousse (ellipse floue qui s'allonge à l'opposé de la lumière).
+  const ombreSol = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), materiauOmbreSol());
+  ombreSol.rotation.order = 'YXZ';
+  ombreSol.rotation.x = -Math.PI / 2;
+  groupe.add(ombreSol);
+
   // Sphères d'ombre douce (repère du vase) : ventre, col, bas de panse.
   let ventre = ext[0];
   for (const q of ext) if (q.r > ventre.r) ventre = q;
@@ -343,6 +363,7 @@ export function construireVase(r, rng) {
     rayonMax: ventre.r,
     triangles: idx.length / 3,
     materiau: mat,
+    ombreSol,
     ombres: [
       { y: ventre.y, rayon: ventre.r * 0.9 },
       { y: h * 0.86, rayon: rayonAy(h * 0.86) * 1.1 },

@@ -442,11 +442,20 @@ void main() {
     alb = uAccent * 0.32 + uCorps * 0.06;
     ao = mix(0.85, 0.08, smoothstep(0.0, 0.9, clamp(vUv.y - 2.0, 0.0, 1.0)));
   } else {
-    alb = uCorps * (0.93 + 0.14 * grosGrain);
+    // Émail peint : traînées de pinceau horizontales, plages tièdes et froides, petites tavelures.
+    float stries = fbm(vec3(vW.x * 5.0 + vW.z * 5.0, vW.y * 38.0, vW.z * 5.0 - vW.x * 5.0));
+    float plages = fbm(vW * 7.0 + vec3(3.7));
+    alb = uCorps * (0.86 + 0.28 * stries);
+    alb = mix(alb, alb * vec3(1.07, 0.97, 0.92), smoothstep(0.35, 0.75, plages));
+    alb *= 1.0 - 0.24 * smoothstep(0.9, 0.96, bruit(vW * 150.0));
     // Légers cernes de tournage.
     alb *= 1.0 - 0.03 * (sin(v * 150.0 + grosGrain * 3.0) * 0.5 + 0.5);
-    alb = mix(alb, uMotifC, m);
-    alb = mix(alb, uAccent, a);
+    // Motif en pâte : bord un peu plus sombre, épaisseur irrégulière.
+    float paysage = m * (1.0 - m) * 4.0;
+    vec3 peinture = uMotifC * (0.93 + 0.14 * fbm(vec3(vUv * vec2(60.0, 30.0), 1.3)));
+    alb = mix(alb, peinture, m);
+    alb = mix(alb, uAccent * (0.93 + 0.14 * stries), a);
+    alb *= 1.0 - 0.2 * max(paysage, a * (1.0 - a) * 4.0);
     // Le pied est plus profond et plus saturé.
     float bas = 1.0 - smoothstep(0.0, 0.3, v);
     float lb = dot(alb, vec3(0.299, 0.587, 0.114));
@@ -477,7 +486,8 @@ void main() {
     float fenetre = smoothstep(0.975, 0.999, dot(Nh, Hh));
     fenetre *= smoothstep(0.1, 0.35, v) * (1.0 - smoothstep(0.7, 0.95, v));
     float eclat = (spot * 0.8 + fenetre * 0.4) * uVernis * (1.0 - 0.7 * m) * ao;
-    c += uLumCouleur * eclat * smoothstep(-0.2, 0.3, dot(N, uLumDir));
+    vec3 couleurReflet = mix(uLumCouleur, vec3(dot(uLumCouleur, vec3(0.333))) * (0.6 + alb * 1.6), 0.4);
+    c += couleurReflet * eclat * smoothstep(-0.2, 0.3, dot(N, uLumDir));
   }
 
   gl_FragColor = vec4(c, 1.0);
