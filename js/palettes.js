@@ -16,6 +16,31 @@ export const DAHLIA = {
   IV: { exterieur: '#B3141E', coeur: '#D8323A', pointe: '#F4E8EC' },
 };
 
+// Les trois vases de chaque ligne : corps, couleur du motif peint, bandes (col, pied, nervures).
+// Toutes les teintes sont tirées de la palette de la ligne.
+export const VASES = {
+  I: {
+    jarre: { corps: '#E7A9B8', motif: '#F6EFE6', accent: '#B9A3D6' },
+    potiche: { corps: '#B9A3D6', motif: '#F6EFE6', accent: '#E7A9B8' },
+    rond: { corps: '#F6EFE6', motif: '#B9A3D6', accent: '#8FA77E' },
+  },
+  II: {
+    jarre: { corps: '#F07A5A', motif: '#D9A6E8', accent: '#E2488A' },
+    potiche: { corps: '#B07CD8', motif: '#D9A6E8', accent: '#E2488A' },
+    rond: { corps: '#D9A6E8', motif: '#B07CD8', accent: '#6E9B4F' },
+  },
+  III: {
+    jarre: { corps: '#C8322B', motif: '#F7E9D7', accent: '#E8B04B' },
+    potiche: { corps: '#F28C28', motif: '#F7E9D7', accent: '#2F3B2A' },
+    rond: { corps: '#2F3B2A', motif: '#E8B04B', accent: '#F28C28' },
+  },
+  IV: {
+    jarre: { corps: '#D8323A', motif: '#F4E8EC', accent: '#7A0E16' },
+    potiche: { corps: '#B3141E', motif: '#F4E8EC', accent: '#4F6B3A' },
+    rond: { corps: '#F4E8EC', motif: '#B3141E', accent: '#4F6B3A' },
+  },
+};
+
 // Décor commun à toutes les scènes : mousse, terre, fond chaud.
 export const DECOR = {
   fondHaut: '#EFD7AE', fondMilieu: '#E3C597', fondBas: '#C9A275',

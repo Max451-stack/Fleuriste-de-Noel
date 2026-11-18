@@ -1,11 +1,24 @@
 // Réglages par défaut de la scène. Le panneau ?debug=1 les modifie en direct ;
 // « copier les réglages » sort ce même objet en JSON.
 
-import { DAHLIA } from './palettes.js';
+import { DAHLIA, VASES } from './palettes.js';
+import { reglagesVase, SILHOUETTES } from './vase.js';
+
+// Couleurs d'un vase pour une ligne du cabinet (corps, motif, bandes).
+export const couleursVase = (ligne, silhouette) => reglagesVase(ligne, silhouette, VASES);
 
 export const REGLAGES_DEFAUT = {
   graine: 7,
   ligne: 'I',
+
+  // Vase (étape 2)
+  vase: 'potiche', // jarre | potiche | rond
+  vaseMotif: SILHOUETTES.potiche.motif, // aucun | fleurs | bandes | feuilles | treillis
+  ...couleursVase('I', 'potiche'),
+  vaseHauteur: 0.9,
+  vaseLargeur: 1.0, // ventre
+  vaseCol: 1.0, // largeur du col
+  vaseVernis: 0.5, // brillance de l'émail
 
   // Couleurs du dahlia
   couleurExterieur: DAHLIA.I.exterieur,

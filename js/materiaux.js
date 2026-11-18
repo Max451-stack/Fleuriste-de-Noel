@@ -396,6 +396,111 @@ export function materiauPeint(a, b, mode, ombrage = true) {
   });
 }
 
+// ---------- Vase (céramique peinte : masque de motif, vernis, rebond de la mousse) ----------
+
+const VASE_VERT = /* glsl */ `
+varying vec3 vN;
+varying vec3 vW;
+varying vec2 vUv;
+void main() {
+  vec4 w = modelMatrix * vec4(position, 1.0);
+  vW = w.xyz;
+  vUv = uv;
+  vN = normalize(mat3(modelMatrix) * normal);
+  gl_Position = projectionMatrix * viewMatrix * w;
+}
+`;
+
+const VASE_FRAG = /* glsl */ `
+${GLSL_COMMUN}
+uniform vec3 uCorps;
+uniform vec3 uMotifC;
+uniform vec3 uAccent;
+uniform vec3 uRebond;
+uniform sampler2D uMasque;
+uniform float uVernis;
+varying vec3 vN;
+varying vec3 vW;
+varying vec2 vUv;
+
+void main() {
+  vec3 N = normalize(vN);
+  vec3 V = normalize(cameraPosition - vW);
+  float v = clamp(min(vUv.y, 1.0), 0.0, 1.0);
+  bool dedans = vUv.y > 1.9;
+  vec3 masque = texture2D(uMasque, vec2(vUv.x, v)).rgb;
+
+  float grosGrain = fbm(vW * 16.0);
+  float fin = fbm(vW * 58.0);
+  // Bords du motif légèrement irréguliers (coup de pinceau).
+  float m = smoothstep(0.3, 0.7, masque.r + (fin - 0.5) * 0.3);
+  float a = smoothstep(0.3, 0.7, masque.g + (fin - 0.5) * 0.3);
+
+  vec3 alb;
+  float ao;
+  if (dedans) {
+    alb = uAccent * 0.32 + uCorps * 0.06;
+    ao = mix(0.85, 0.08, smoothstep(0.0, 0.9, clamp(vUv.y - 2.0, 0.0, 1.0)));
+  } else {
+    alb = uCorps * (0.93 + 0.14 * grosGrain);
+    // Légers cernes de tournage.
+    alb *= 1.0 - 0.03 * (sin(v * 150.0 + grosGrain * 3.0) * 0.5 + 0.5);
+    alb = mix(alb, uMotifC, m);
+    alb = mix(alb, uAccent, a);
+    // Le pied est plus profond et plus saturé.
+    float bas = 1.0 - smoothstep(0.0, 0.3, v);
+    float lb = dot(alb, vec3(0.299, 0.587, 0.114));
+    alb = mix(vec3(lb), alb, 1.0 + 0.25 * bas) * (1.0 - 0.16 * bas);
+    ao = mix(0.5, 1.0, smoothstep(0.0, 0.2, v));
+  }
+  alb *= 1.0 + uGrain * (fbm(vW * 60.0) - 0.5) * 0.28;
+
+  alb *= 0.84;
+  vec3 c = eclairer(alb, N, V, ao, 1.0);
+
+  if (!dedans) {
+    // Côté ombre : plus profond et plus saturé (volume de la panse), côté lumière inchangé.
+    float clair = smoothstep(-0.05, 0.7, dot(N, uLumDir));
+    vec3 teinteOmbre = mix(vec3(0.58, 0.54, 0.68), clamp(alb * 1.7, 0.4, 1.0), 0.35);
+    c = mix(c * teinteOmbre, c, clair);
+
+    // Rebond de la mousse sur le bas de la panse.
+    float bas = (1.0 - smoothstep(0.0, 0.55, v)) * clamp(0.35 - N.y * 0.7, 0.0, 1.0);
+    c += alb * uRebond * bas * 0.45;
+
+    // Vernis : petit reflet doux et reflet de fenêtre allongé sur le flanc éclairé.
+    vec3 H = normalize(uLumDir + V);
+    float nh = max(dot(N, H), 0.0);
+    float spot = pow(nh, 60.0) * 0.25 + smoothstep(0.972, 0.996, nh) * 0.3;
+    vec3 Nh = normalize(vec3(N.x, 0.0, N.z) + vec3(1e-5));
+    vec3 Hh = normalize(vec3(H.x, 0.0, H.z) + vec3(1e-5));
+    float fenetre = smoothstep(0.975, 0.999, dot(Nh, Hh));
+    fenetre *= smoothstep(0.1, 0.35, v) * (1.0 - smoothstep(0.7, 0.95, v));
+    float eclat = (spot * 0.8 + fenetre * 0.4) * uVernis * (1.0 - 0.7 * m) * ao;
+    c += uLumCouleur * eclat * smoothstep(-0.2, 0.3, dot(N, uLumDir));
+  }
+
+  gl_FragColor = vec4(c, 1.0);
+  ${SORTIE}
+}
+`;
+
+export function materiauVase(masque) {
+  return new THREE.ShaderMaterial({
+    uniforms: {
+      ...U,
+      uCorps: { value: new THREE.Color('#B9A3D6') },
+      uMotifC: { value: new THREE.Color('#F6EFE6') },
+      uAccent: { value: new THREE.Color('#E7A9B8') },
+      uRebond: { value: new THREE.Color('#8FAE5A') },
+      uMasque: { value: masque },
+      uVernis: { value: 0.6 },
+    },
+    vertexShader: VASE_VERT,
+    fragmentShader: VASE_FRAG,
+  });
+}
+
 // ---------- Brins d'herbe (instanciés, balancement dans le shader) ----------
 
 const HERBE_VERT = /* glsl */ `

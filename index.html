@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#E3C597">
-<title>Dahlia pompon</title>
+<title>Le vase</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="css/style.css">
 <script type="importmap">
@@ -24,12 +24,20 @@
 <div class="couche papier"></div>
 
 <header class="titre">
-  <h1>Dahlia pompon</h1>
+  <h1>Le vase</h1>
   <p>fais-le tourner du doigt</p>
 </header>
 
 <div class="actions">
-  <button id="nouvelle-graine" class="bouton" type="button">Nouvelle graine</button>
+  <div id="choix-vase" class="rangee">
+    <button class="bouton" type="button" data-vase="jarre">Jarre</button>
+    <button class="bouton" type="button" data-vase="potiche">Potiche</button>
+    <button class="bouton" type="button" data-vase="rond">Rond</button>
+  </div>
+  <div class="rangee">
+    <button id="autre-motif" class="bouton" type="button">Autre motif</button>
+    <button id="nouvelle-graine" class="bouton" type="button">Nouvelle graine</button>
+  </div>
 </div>
 
 <div id="ips" class="ips" hidden></div>

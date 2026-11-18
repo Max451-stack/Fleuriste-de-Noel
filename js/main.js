@@ -1,21 +1,39 @@
-// Étape 1 : un dahlia pompon sur son îlot de mousse. Rotation au doigt et à la souris, zoom à deux doigts,
-// panneau de réglages avec ?debug=1, bouton « nouvelle graine ».
+// Étape 2 (première partie) : un vase généré par le code sur l'îlot de mousse, à la place du dahlia.
+// Rotation au doigt et à la souris, zoom à deux doigts, panneau de réglages avec ?debug=1.
+// Paramètres d'adresse : ?vase=jarre|potiche|rond  ?motif=aucun|fleurs|bandes|feuilles|treillis
+//                        ?ligne=I|II|III|IV  ?dahlia=1 (retrouver la scène de l'étape 1)
 
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { U, materiauPoussieres } from './materiaux.js';
+import { U, MAX_OMBRES, materiauPoussieres } from './materiaux.js';
 import { construirePlante } from './dahlia.js';
 import { construireIlot } from './ilot.js';
-import { DECOR } from './palettes.js';
-import { REGLAGES_DEFAUT } from './reglages.js';
+import { construireVase, SILHOUETTES, MOTIFS } from './vase.js';
+import { DECOR, DAHLIA } from './palettes.js';
+import { REGLAGES_DEFAUT, couleursVase } from './reglages.js';
 import { creerAleatoire as creerAleatoireLocal } from './aleatoire.js';
 
 const params = new URLSearchParams(location.search);
 const DEBUG = params.has('debug');
 const AFFICHER_IPS = DEBUG || params.has('ips');
+const AVEC_DAHLIA = params.has('dahlia');
 
 const r = { ...REGLAGES_DEFAUT };
 if (params.has('graine')) r.graine = Number(params.get('graine')) || r.graine;
+if (['I', 'II', 'III', 'IV'].includes(params.get('ligne'))) {
+  r.ligne = params.get('ligne');
+  const d = DAHLIA[r.ligne];
+  Object.assign(r, { couleurExterieur: d.exterieur, couleurCoeur: d.coeur, couleurPointe: d.pointe });
+}
+if (SILHOUETTES[params.get('vase')]) {
+  r.vase = params.get('vase');
+  r.vaseMotif = SILHOUETTES[r.vase].motif;
+}
+Object.assign(r, couleursVase(r.ligne, r.vase));
+if (MOTIFS[params.get('motif')]) r.vaseMotif = params.get('motif');
+
+// Cadrage : le vase seul est plus bas que la plante de l'étape 1.
+const CADRE = AVEC_DAHLIA ? { cy: 0.62, h: 1.42, l: 1.28 } : { cy: 0.26, h: 1.0, l: 1.15 };
 
 // ---------- Rendu ----------
 
@@ -34,7 +52,7 @@ conteneur.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(32, 1, 0.05, 50);
-const cible = new THREE.Vector3(0, 0.62, 0);
+const cible = new THREE.Vector3(0, CADRE.cy, 0);
 
 const controles = new OrbitControls(camera, renderer.domElement);
 controles.target.copy(cible);
@@ -48,6 +66,7 @@ controles.maxPolarAngle = THREE.MathUtils.degToRad(88);
 // ---------- Contenu ----------
 
 let plante = null;
+let vase = null;
 let ilot = null;
 let poussieres = null;
 
@@ -58,22 +77,77 @@ function couleursPetalesSol() {
 function vider(objet) {
   objet.traverse((o) => {
     if (o.geometry) o.geometry.dispose();
-    if (o.material) o.material.dispose();
+    if (o.material) {
+      o.material.uniforms?.uMasque?.value.dispose();
+      o.material.dispose();
+    }
   });
   scene.remove(objet);
 }
 
+// Pose le vase sur la mousse et règle ses ombres douces (sphères) et son ombre de contact.
+function poserVase() {
+  vase = construireVase(r, creerAleatoireLocal(r.graine * 31 + 5));
+  const x = 0.04;
+  const z = 0.02;
+  const y = ilot.userData.hauteurDessus(x, z) - 0.006;
+  vase.position.set(x, y, z);
+  scene.add(vase);
+  const o = vase.userData.ombres;
+  for (let i = 0; i < MAX_OMBRES; i++) {
+    if (o[i]) U.uOmbres.value[i].set(x, y + o[i].y, z, o[i].rayon);
+    else U.uOmbres.value[i].set(0, -10, 0, 0);
+  }
+  U.uContact.value.set(x, y, z, vase.userData.rayonPied * 2.3);
+}
+
 export function reconstruire() {
   if (plante) vider(plante);
+  if (vase) vider(vase);
+  plante = null;
+  vase = null;
   if (ilot) vider(ilot);
   const graineIlot = creerAleatoireLocal(r.graine * 7919 + 13);
-  const grainePlante = creerAleatoireLocal(r.graine);
   ilot = construireIlot(r, graineIlot, DECOR, couleursPetalesSol());
   scene.add(ilot);
-  plante = construirePlante(r, grainePlante, DECOR);
-  plante.position.set(0.1, ilot.userData.hauteurDessus(0.1, 0.05), 0.05);
-  scene.add(plante);
+  if (AVEC_DAHLIA) {
+    plante = construirePlante(r, creerAleatoireLocal(r.graine), DECOR);
+    plante.position.set(0.1, ilot.userData.hauteurDessus(0.1, 0.05), 0.05);
+    scene.add(plante);
+  } else {
+    poserVase();
+  }
   appliquerReglages();
+  majBoutons();
+}
+
+// Refait seulement le vase (changement de silhouette, de motif ou de proportions).
+export function reconstruireVase() {
+  if (AVEC_DAHLIA || !ilot) return;
+  if (vase) vider(vase);
+  poserVase();
+  appliquerReglages();
+  majBoutons();
+}
+
+// Choisit une silhouette : reprend ses couleurs de la ligne et son motif habituel.
+export function choisirVase(nom) {
+  r.vase = nom;
+  r.vaseMotif = SILHOUETTES[nom].motif;
+  Object.assign(r, couleursVase(r.ligne, nom));
+  reconstruireVase();
+  if (window.__panneau) window.__panneau.controllersRecursive().forEach((c) => c.updateDisplay());
+}
+
+function motifSuivant() {
+  const liste = Object.keys(MOTIFS);
+  r.vaseMotif = liste[(liste.indexOf(r.vaseMotif) + 1) % liste.length];
+  reconstruireVase();
+  if (window.__panneau) window.__panneau.controllersRecursive().forEach((c) => c.updateDisplay());
+}
+
+function majBoutons() {
+  document.querySelectorAll('[data-vase]').forEach((b) => b.classList.toggle('actif', b.dataset.vase === r.vase));
 }
 
 function creerPoussieres() {
@@ -113,6 +187,15 @@ export function appliquerReglages() {
   U.uOmbreDouceur.value = r.ombreDouceur;
   U.uBalance.value = r.balancement ? 1 : 0;
 
+  if (vase) {
+    const u = vase.userData.materiau.uniforms;
+    u.uCorps.value.set(r.vaseCorps);
+    u.uMotifC.value.set(r.vaseMotifCouleur);
+    u.uAccent.value.set(r.vaseAccent);
+    u.uRebond.value.set(DECOR.mousse);
+    u.uVernis.value = r.vaseVernis;
+  }
+
   const mats = [...(plante?.userData.materiauxPetales || []), ...(ilot?.userData.materiauxPetales || [])];
   for (const m of mats) {
     m.uniforms.uLongueur.value = r.longueurPetale;
@@ -142,8 +225,8 @@ function redimensionner() {
   camera.aspect = w / h;
   // Cadre l'îlot (largeur ~2,3) et la fleur (hauteur ~2,6) quelle que soit l'orientation.
   const tv = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
-  const dHaut = 1.42 / tv;
-  const dLarge = 1.28 / (tv * camera.aspect);
+  const dHaut = CADRE.h / tv;
+  const dLarge = CADRE.l / (tv * camera.aspect);
   const avant = camera.position.distanceTo(controles.target) || 1;
   const ancienne = distanceIdeale;
   distanceIdeale = Math.max(dHaut, dLarge);
@@ -156,9 +239,9 @@ function redimensionner() {
 function placerCamera() {
   const el = THREE.MathUtils.degToRad(19);
   const az = THREE.MathUtils.degToRad(-8);
-  // ?gros=3 : gros plan sur la tête (pour inspecter les pétales).
+  // ?gros=3 : gros plan sur la tête du dahlia ou sur le vase (pour inspecter les détails).
   const gros = Number(params.get('gros')) || 1;
-  if (gros > 1) controles.target.set(0, 1.45, 0.05);
+  if (gros > 1) controles.target.set(0, AVEC_DAHLIA ? 1.45 : 0.4, 0.05);
   camera.position.set(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)).multiplyScalar(distanceIdeale / gros).add(controles.target);
   if (gros > 1) controles.minDistance = 0.3;
   camera.lookAt(controles.target);
@@ -229,10 +312,13 @@ document.getElementById('nouvelle-graine').addEventListener('click', () => {
   reconstruire();
   if (window.__panneau) window.__panneau.controllersRecursive().forEach((c) => c.updateDisplay());
 });
+document.querySelectorAll('[data-vase]').forEach((b) => b.addEventListener('click', () => choisirVase(b.dataset.vase)));
+document.getElementById('autre-motif').addEventListener('click', motifSuivant);
+if (AVEC_DAHLIA) document.getElementById('choix-vase').hidden = true;
 
 if (DEBUG) {
-  import('./debug.js').then((m) => m.ouvrirPanneau(r, { reconstruire, appliquerReglages }));
+  import('./debug.js').then((m) => m.ouvrirPanneau(r, { reconstruire, appliquerReglages, reconstruireVase, choisirVase }));
 }
 
 // Pour les captures et l'exploration à la main.
-window.__scene = { r, reconstruire, appliquerReglages, renderer };
+window.__scene = { r, reconstruire, reconstruireVase, choisirVase, appliquerReglages, renderer };

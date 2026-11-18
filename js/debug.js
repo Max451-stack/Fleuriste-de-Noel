@@ -3,17 +3,41 @@
 
 import GUI from '../vendor/lil-gui/lil-gui.esm.min.js';
 import { DAHLIA } from './palettes.js';
+import { SILHOUETTES, MOTIFS } from './vase.js';
+import { couleursVase } from './reglages.js';
 
-export function ouvrirPanneau(r, { reconstruire, appliquerReglages }) {
+export function ouvrirPanneau(r, { reconstruire, appliquerReglages, reconstruireVase, choisirVase }) {
   const gui = new GUI({ title: 'Réglages', width: 270 });
   window.__panneau = gui;
   const direct = () => appliquerReglages();
   const refaire = () => reconstruire();
+  const refaireVase = () => reconstruireVase();
   if (window.innerWidth < 600) gui.close();
+
+  // Vase : silhouette, motif, couleurs (les couleurs se changent en direct, sans refaire le vase).
+  const fV = gui.addFolder('Vase');
+  const silhouettes = Object.fromEntries(Object.entries(SILHOUETTES).map(([cle, s]) => [s.nom, cle]));
+  const motifs = Object.fromEntries(Object.entries(MOTIFS).map(([cle, nom]) => [nom, cle]));
+  fV.add(r, 'vase', silhouettes).name('silhouette').onChange((v) => choisirVase(v));
+  fV.add(r, 'vaseMotif', motifs).name('motif').onChange(refaireVase);
+  fV.addColor(r, 'vaseCorps').name('corps').onChange(direct);
+  fV.addColor(r, 'vaseMotifCouleur').name('motif (couleur)').onChange(direct);
+  fV.addColor(r, 'vaseAccent').name('bandes et nervures').onChange(direct);
+  fV.add({ palette: () => {
+    Object.assign(r, couleursVase(r.ligne, r.vase));
+    gui.controllersRecursive().forEach((c) => c.updateDisplay());
+    direct();
+  } }, 'palette').name('↺ couleurs de la ligne');
+  fV.add(r, 'vaseVernis', 0, 1.5, 0.01).name('vernis (brillance)').onChange(direct);
+  fV.add(r, 'vaseHauteur', 0.4, 1.2, 0.01).name('hauteur').onFinishChange(refaireVase);
+  fV.add(r, 'vaseLargeur', 0.7, 1.3, 0.01).name('ventre').onFinishChange(refaireVase);
+  fV.add(r, 'vaseCol', 0.6, 1.6, 0.01).name('col').onFinishChange(refaireVase);
+  fV.add(r, 'irregularite', 0, 1.5, 0.01).name('irrégularité (tourneur)').onFinishChange(() => { reconstruire(); });
 
   const fP = gui.addFolder('Palette');
   fP.add(r, 'ligne', ['I', 'II', 'III', 'IV']).name('ligne du cabinet').onChange((l) => {
     Object.assign(r, { couleurExterieur: DAHLIA[l].exterieur, couleurCoeur: DAHLIA[l].coeur, couleurPointe: DAHLIA[l].pointe });
+    Object.assign(r, couleursVase(l, r.vase));
     gui.controllersRecursive().forEach((c) => c.updateDisplay());
     refaire();
   });
@@ -72,7 +96,8 @@ export function ouvrirPanneau(r, { reconstruire, appliquerReglages }) {
   gui.add(r, 'graine', 1, 99999, 1).name('graine').onFinishChange(refaire);
   gui.add(actions, 'graine').name('🎲 nouvelle graine');
   gui.add(actions, 'copier').name('📋 copier les réglages');
-  for (const f of [fL, fD, fO, fT, fE]) f.close();
+  // Les réglages du dahlia (étape 1) restent disponibles mais repliés.
+  for (const f of [fP, fL, fD, fO, fT, fE]) f.close();
 }
 
 async function copierReglages(r) {
