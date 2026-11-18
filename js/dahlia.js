@@ -92,7 +92,7 @@ export function construireTete(r, rng, decor) {
   const cExt = lin(r.couleurExterieur);
   const cCoeur = lin(r.couleurCoeur);
 
-  const geo = geometriePetale();
+  const geo = geometriePetale(r.finessePetale || 6, r.finessePetale || 6); // plus grossier pour les têtes d'un bouquet
   const mat = materiauPetale();
   const maille = new THREE.InstancedMesh(geo, mat, N);
   maille.frustumCulled = false;

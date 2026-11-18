@@ -26,6 +26,33 @@ export const REGLAGES_DEFAUT = {
   couleurPointe: DAHLIA.I.pointe,
   profondeurBase: 0.52, // assombrissement à la base de chaque pétale (1 = aucun)
 
+  // Chrysanthème araignée (étape 2, fleurs)
+  tailleAraignee: 0.5, // envergure (rayon de la tête)
+  araigneeTubes: 100, // nombre de tubes de la couche extérieure
+
+  // Scabieuse
+  tailleScabieuse: 0.42,
+  scabieusePetales: 12,
+
+  // Branche à bourgeons
+  hauteurBranche: 1.95,
+
+  // Baies
+  densiteBaies: 1,
+
+  // Fritillaire
+  hauteurFritillaire: 1.45,
+  tailleFritillaire: 0.3, // longueur de la grande cloche
+
+  // Remplissage
+  tailleAllium: 0.2,
+  alliumFleurs: 90,
+  tailleCraspedia: 0.12,
+  craspediaTetes: 150,
+
+  // Bouquet
+  detailBouquet: 0.65, // 1 = tout le détail ; moins = moins de pétales, de tubes et de petites pièces
+
   // Lumière
   lumiereIntensite: 1.5,
   lumiereAzimut: -38, // degrés, négatif = vient de la gauche

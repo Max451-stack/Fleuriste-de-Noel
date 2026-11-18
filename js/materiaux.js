@@ -511,6 +511,217 @@ export function materiauVase(masque) {
   });
 }
 
+// ---------- Tubes enroulés (chrysanthème araignée) : courbe de Bézier calculée dans le shader ----------
+
+const TUBE_VERT = /* glsl */ `
+attribute vec4 aForme;   // longueur, rayon, côté de l'enroulement (±1) x amplitude, -
+attribute vec3 aCouleur; // couleur du tube (linéaire)
+attribute vec4 aDivers;  // occlusion, graine, mélange vers la pointe, -
+varying vec3 vN;
+varying vec3 vNtube;
+varying vec3 vW;
+varying vec3 vCol;
+varying vec4 vDiv;
+varying vec3 vBoule;
+varying float vS;
+
+// Courbe (latéral, long de l'axe) : part droit, puis s'enroule en crochet vers la pointe.
+vec2 courbeTube(float s, float L, float k) {
+  vec2 p0 = vec2(0.0);
+  vec2 p1 = vec2(0.0, 0.55 * L);
+  vec2 p2 = vec2(0.10 * L * k, 0.98 * L);
+  vec2 p3 = vec2(0.26 * L * k, 0.86 * L);
+  float u = 1.0 - s;
+  return u * u * u * p0 + 3.0 * u * u * s * p1 + 3.0 * u * s * s * p2 + s * s * s * p3;
+}
+vec2 deriveeTube(float s, float L, float k) {
+  vec2 p0 = vec2(0.0);
+  vec2 p1 = vec2(0.0, 0.55 * L);
+  vec2 p2 = vec2(0.10 * L * k, 0.98 * L);
+  vec2 p3 = vec2(0.26 * L * k, 0.86 * L);
+  float u = 1.0 - s;
+  return 3.0 * (u * u * (p1 - p0) + 2.0 * u * s * (p2 - p1) + s * s * (p3 - p2));
+}
+
+void main() {
+  float s = position.y;
+  float L = aForme.x;
+  float k = aForme.z;
+  vec2 c = courbeTube(s, L, k);
+  vec2 t = normalize(deriveeTube(s, L, k) + vec2(0.0, 1e-4));
+  vec2 n = vec2(t.y, -t.x);
+  // Rayon : un peu plus fin vers la pointe, qui se referme en bout arrondi.
+  float rad = aForme.y * (1.0 - 0.4 * s) * sqrt(max(1.0 - pow(s, 12.0), 0.0));
+  vec3 p = vec3(c.x, c.y, 0.0) + vec3(n, 0.0) * (position.x * rad) + vec3(0.0, 0.0, position.z * rad);
+  vec3 nl = vec3(n, 0.0) * position.x + vec3(0.0, 0.0, position.z);
+  mat4 m = modelMatrix * instanceMatrix;
+  vec4 w = m * vec4(p, 1.0);
+  vW = w.xyz;
+  vNtube = normalize(mat3(m) * nl);
+  vBoule = normalize(w.xyz - (modelMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz);
+  vN = vNtube;
+  vCol = aCouleur;
+  vDiv = aDivers;
+  vS = s;
+  gl_Position = projectionMatrix * viewMatrix * w;
+}
+`;
+
+const TUBE_FRAG = /* glsl */ `
+${GLSL_COMMUN}
+uniform vec3 uPointe;
+uniform float uProfondeur;
+uniform float uBoule;
+varying vec3 vN;
+varying vec3 vNtube;
+varying vec3 vW;
+varying vec3 vCol;
+varying vec4 vDiv;
+varying vec3 vBoule;
+varying float vS;
+
+void main() {
+  vec3 Nt = normalize(vNtube);
+  vec3 N = normalize(mix(Nt, normalize(vBoule), uBoule));
+  vec3 V = normalize(cameraPosition - vW);
+  float s = vS;
+  // Base sombre et saturée, pointe claire.
+  vec3 base = vCol * uProfondeur;
+  float lb = dot(base, vec3(0.299, 0.587, 0.114));
+  base = mix(vec3(lb), base, 1.2);
+  vec3 alb = mix(base, vCol, smoothstep(0.0, 0.5, s));
+  alb = mix(alb, mix(vCol, uPointe, 0.7), smoothstep(0.55, 1.0, s) * vDiv.z);
+  alb *= 1.0 + uGrain * ((fbm(vW * 80.0) - 0.5) * 0.3 + (fbm(vec3(s * 6.0, vDiv.y * 40.0, 1.0)) - 0.5) * 0.2);
+  float ao = vDiv.x * mix(0.38, 1.0, smoothstep(0.0, 0.65, s));
+  vec3 c = eclairer(alb, N, V, ao, 1.0);
+  // Trait de lumière le long du tube, côté lumière.
+  vec3 H = normalize(uLumDir + V);
+  float nh = max(dot(Nt, H), 0.0);
+  c += uLumCouleur * (pow(nh, 22.0) * 0.16 + smoothstep(0.95, 0.99, nh) * 0.1) * ao * mix(0.6, 1.0, s);
+  // Lumière qui traverse les tubes fins (pointes).
+  float tr = clamp(dot(-Nt, uLumDir), 0.0, 1.0);
+  c += mix(vCol, uPointe, 0.5) * uLumCouleur * tr * uTransparence * smoothstep(0.3, 1.0, s) * 0.3;
+  gl_FragColor = vec4(c, 1.0);
+  ${SORTIE}
+}
+`;
+
+export function materiauTubes(extra = {}) {
+  return new THREE.ShaderMaterial({
+    uniforms: {
+      ...U,
+      uPointe: { value: new THREE.Color('#F6EFE6') },
+      uProfondeur: { value: 0.6 },
+      uBoule: { value: 0.35 },
+      ...extra,
+    },
+    vertexShader: TUBE_VERT,
+    fragmentShader: TUBE_FRAG,
+  });
+}
+
+// ---------- Sphères lisses (baies, boutons) : couleur par sommet, reflet de vernis ----------
+
+const BAIE_VERT = /* glsl */ `
+attribute vec3 aTeinte;
+varying vec3 vN;
+varying vec3 vW;
+varying vec3 vT;
+void main() {
+  vec4 w = modelMatrix * vec4(position, 1.0);
+  vW = w.xyz;
+  vT = aTeinte;
+  vN = normalize(mat3(modelMatrix) * normal);
+  gl_Position = projectionMatrix * viewMatrix * w;
+}
+`;
+
+const BAIE_FRAG = /* glsl */ `
+${GLSL_COMMUN}
+uniform float uVernisBaie;
+uniform float uOmbrageBaie;
+varying vec3 vN;
+varying vec3 vW;
+varying vec3 vT;
+void main() {
+  vec3 N = normalize(vN);
+  vec3 V = normalize(cameraPosition - vW);
+  float haut = N.y * 0.5 + 0.5;
+  vec3 alb = vT * (0.7 + 0.5 * haut);
+  alb *= 1.0 + uGrain * (fbm(vW * 90.0) - 0.5) * 0.2;
+  vec3 c = eclairer(alb, N, V, mix(0.55, 1.0, haut), 0.8);
+  vec3 H = normalize(uLumDir + V);
+  float nh = max(dot(N, H), 0.0);
+  c += uLumCouleur * (smoothstep(0.94, 0.985, nh) * 0.7 + pow(nh, 28.0) * 0.18) * uVernisBaie;
+  if (uOmbrageBaie > 0.5) c *= ombreSpheres(vW);
+  gl_FragColor = vec4(c, 1.0);
+  ${SORTIE}
+}
+`;
+
+export function materiauBaies(vernis = 0.8, ombrage = false) {
+  return new THREE.ShaderMaterial({
+    uniforms: { ...U, uVernisBaie: { value: vernis }, uOmbrageBaie: { value: ombrage ? 1 : 0 } },
+    vertexShader: BAIE_VERT,
+    fragmentShader: BAIE_FRAG,
+  });
+}
+
+// ---------- Cloche à damier (fritillaire) ----------
+
+const CLOCHE_FRAG = /* glsl */ `
+${GLSL_COMMUN}
+uniform vec3 uClair;
+uniform vec3 uSombre;
+uniform vec3 uVert;
+varying vec3 vN;
+varying vec3 vW;
+varying vec2 vUv;
+
+void main() {
+  bool dedans = !gl_FrontFacing;
+  vec3 N = normalize(vN);
+  if (dedans) N = -N;
+  vec3 V = normalize(cameraPosition - vW);
+  float s = vUv.y; // 0 au pédoncule, 1 au bord de la cloche
+  // Damier : 12 colonnes (6 tépales x 2), 8 rangées ; bords flous et légèrement irréguliers.
+  vec2 g = vec2(vUv.x * 12.0, s * 7.0) + (vec2(fbm(vW * 26.0), fbm(vW * 26.0 + 5.0)) - 0.5) * 0.28;
+  vec2 f = fract(g);
+  vec2 id = floor(g);
+  float dam = mod(id.x + id.y, 2.0);
+  float bordX = smoothstep(0.0, 0.12, f.x) * (1.0 - smoothstep(0.88, 1.0, f.x));
+  float bordY = smoothstep(0.0, 0.12, f.y) * (1.0 - smoothstep(0.88, 1.0, f.y));
+  vec3 alb = mix(uClair, uSombre, dam);
+  alb = mix(alb, mix(uClair, uSombre, 0.5) * 0.9, (1.0 - bordX * bordY) * 0.35);
+  // Nervure centrale de chaque tépale et couture entre tépales.
+  float coutures = smoothstep(0.02, 0.0, abs(fract(vUv.x * 6.0) - 0.0)) + smoothstep(0.02, 0.0, abs(fract(vUv.x * 6.0) - 1.0));
+  alb *= 1.0 - 0.18 * coutures;
+  // Le haut de la cloche tire vers le vert du pédoncule ; le bord éclairci.
+  alb = mix(alb, uVert, (1.0 - smoothstep(0.0, 0.16, s)) * 0.8);
+  alb = mix(alb, alb * 1.12 + 0.03, smoothstep(0.85, 1.0, s));
+  alb *= 1.0 + uGrain * (fbm(vW * 70.0) - 0.5) * 0.3;
+  float ao = mix(0.5, 1.0, smoothstep(0.0, 0.45, s));
+  if (dedans) { alb = mix(uSombre, uVert, 0.35) * 0.6; ao *= mix(0.3, 0.9, smoothstep(0.0, 1.0, s)); }
+  vec3 c = eclairer(alb, N, V, ao, 1.0);
+  // Lumière qui traverse la cloche.
+  float tr = clamp(dot(-N, uLumDir), 0.0, 1.0);
+  c += mix(uClair, uSombre, 0.4) * uLumCouleur * tr * uTransparence * 0.25;
+  vec3 H = normalize(uLumDir + V);
+  c += uLumCouleur * pow(max(dot(N, H), 0.0), 30.0) * 0.1 * ao;
+  gl_FragColor = vec4(c, 1.0);
+  ${SORTIE}
+}
+`;
+
+export function materiauCloche(clair, sombre, vert) {
+  return new THREE.ShaderMaterial({
+    uniforms: { ...U, uClair: { value: new THREE.Color(clair) }, uSombre: { value: new THREE.Color(sombre) }, uVert: { value: new THREE.Color(vert) } },
+    vertexShader: PEINT_VERT,
+    fragmentShader: CLOCHE_FRAG,
+    side: THREE.DoubleSide,
+  });
+}
+
 // ---------- Brins d'herbe (instanciés, balancement dans le shader) ----------
 
 const HERBE_VERT = /* glsl */ `

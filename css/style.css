@@ -89,11 +89,11 @@ body.sans-vignette .vignette { display: none; }
   position: fixed;
   left: 0;
   right: 0;
-  bottom: max(22px, env(safe-area-inset-bottom));
+  bottom: max(14px, env(safe-area-inset-bottom));
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 10px;
+  gap: 6px;
   pointer-events: none;
 }
 .rangee {
@@ -101,6 +101,20 @@ body.sans-vignette .vignette { display: none; }
   gap: 8px;
   pointer-events: none;
 }
+.nom-fleur {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 190px;
+  padding: 0 14px;
+  border-radius: 999px;
+  background: rgba(255, 246, 228, 0.55);
+  color: var(--encre);
+  font-size: 1rem;
+  text-align: center;
+}
+body.mode-fleur #voir-fleurs { display: none; }
+.bouton-discret { min-height: 38px; font-size: 0.9rem; opacity: 0.85; }
 .bouton.actif {
   background: rgba(110, 74, 46, 0.88);
   border-color: rgba(110, 74, 46, 0.9);
@@ -108,7 +122,7 @@ body.sans-vignette .vignette { display: none; }
 }
 .bouton {
   pointer-events: auto;
-  min-height: 48px;
+  min-height: 44px;
   min-width: 48px;
   padding: 0 24px;
   border: 1px solid rgba(110, 74, 46, 0.35);

@@ -5,14 +5,31 @@ import GUI from '../vendor/lil-gui/lil-gui.esm.min.js';
 import { DAHLIA } from './palettes.js';
 import { SILHOUETTES, MOTIFS } from './vase.js';
 import { couleursVase } from './reglages.js';
+import { ESPECES } from './fleurs.js';
 
-export function ouvrirPanneau(r, { reconstruire, appliquerReglages, reconstruireVase, choisirVase }) {
+export function ouvrirPanneau(r, { reconstruire, appliquerReglages, reconstruireVase, choisirVase, allerA, fleur }) {
   const gui = new GUI({ title: 'Réglages', width: 270 });
   window.__panneau = gui;
   const direct = () => appliquerReglages();
   const refaire = () => reconstruire();
   const refaireVase = () => reconstruireVase();
   if (window.innerWidth < 600) gui.close();
+
+  // Fleurs : changer d'espèce recharge la page avec ?fleur=… ; « vase » revient à la scène du vase.
+  const fF = gui.addFolder('Fleurs');
+  const especes = { 'aucune (le vase)': '', ...Object.fromEntries(Object.entries(ESPECES).map(([cle, e]) => [e.nom, cle])) };
+  const choix = { fleur: fleur || '' };
+  fF.add(choix, 'fleur', especes).name('espèce').onChange((v) => allerA(v || null));
+  fF.add(r, 'tailleAraignee', 0.3, 0.8, 0.01).name('araignée : envergure').onFinishChange(refaire);
+  fF.add(r, 'araigneeTubes', 30, 200, 1).name('araignée : tubes').onFinishChange(refaire);
+  fF.add(r, 'tailleScabieuse', 0.2, 0.6, 0.01).name('scabieuse : envergure').onFinishChange(refaire);
+  fF.add(r, 'scabieusePetales', 6, 20, 1).name('scabieuse : pétales').onFinishChange(refaire);
+  fF.add(r, 'hauteurBranche', 1.0, 2.6, 0.01).name('branche : hauteur').onFinishChange(refaire);
+  fF.add(r, 'densiteBaies', 0.4, 2, 0.01).name('baies : densité').onFinishChange(refaire);
+  fF.add(r, 'tailleFritillaire', 0.14, 0.4, 0.01).name('fritillaire : cloche').onFinishChange(refaire);
+  fF.add(r, 'tailleAllium', 0.1, 0.35, 0.01).name('allium : globe').onFinishChange(refaire);
+  fF.add(r, 'alliumFleurs', 30, 200, 1).name('allium : étoiles').onFinishChange(refaire);
+  fF.add(r, 'tailleCraspedia', 0.05, 0.14, 0.005).name('craspedia : boule').onFinishChange(refaire);
 
   // Vase : silhouette, motif, couleurs (les couleurs se changent en direct, sans refaire le vase).
   const fV = gui.addFolder('Vase');
@@ -33,6 +50,8 @@ export function ouvrirPanneau(r, { reconstruire, appliquerReglages, reconstruire
   fV.add(r, 'vaseLargeur', 0.7, 1.3, 0.01).name('ventre').onFinishChange(refaireVase);
   fV.add(r, 'vaseCol', 0.6, 1.6, 0.01).name('col').onFinishChange(refaireVase);
   fV.add(r, 'irregularite', 0, 1.5, 0.01).name('irrégularité (tourneur)').onFinishChange(() => { reconstruire(); });
+
+  fF.add(r, 'detailBouquet', 0.3, 1, 0.01).name('bouquet : détail').onFinishChange(refaire);
 
   const fP = gui.addFolder('Palette');
   fP.add(r, 'ligne', ['I', 'II', 'III', 'IV']).name('ligne du cabinet').onChange((l) => {

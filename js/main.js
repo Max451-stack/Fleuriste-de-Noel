@@ -6,7 +6,8 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { U, MAX_OMBRES, materiauPoussieres } from './materiaux.js';
-import { construirePlante } from './dahlia.js';
+import { ESPECES, ORDRE } from './fleurs.js';
+import { construireBouquet } from './bouquet.js';
 import { construireIlot } from './ilot.js';
 import { construireVase, orienterOmbreVase, SILHOUETTES, MOTIFS } from './vase.js';
 import { DECOR, DAHLIA } from './palettes.js';
@@ -16,10 +17,15 @@ import { creerAleatoire as creerAleatoireLocal } from './aleatoire.js';
 const params = new URLSearchParams(location.search);
 const DEBUG = params.has('debug');
 const AFFICHER_IPS = DEBUG || params.has('ips');
-const AVEC_DAHLIA = params.has('dahlia');
+// ?fleur=dahlia|araignee|… : une fleur seule sur l'îlot (banc d'essai) ; sans ce paramètre, le vase.
+const FLEUR = ESPECES[params.get('fleur')] ? params.get('fleur') : params.has('dahlia') ? 'dahlia' : null;
+const AVEC_FLEUR = !!FLEUR;
+// Par défaut, le vase porte son bouquet ; ?bouquet=0 montre le vase seul.
+const AVEC_BOUQUET = !AVEC_FLEUR && params.get('bouquet') !== '0';
 
 const r = { ...REGLAGES_DEFAUT };
 if (params.has('graine')) r.graine = Number(params.get('graine')) || r.graine;
+if (params.has('detail')) r.detailBouquet = Math.min(1, Math.max(0.3, Number(params.get('detail')) || r.detailBouquet));
 if (['I', 'II', 'III', 'IV'].includes(params.get('ligne'))) {
   r.ligne = params.get('ligne');
   const d = DAHLIA[r.ligne];
@@ -33,7 +39,7 @@ Object.assign(r, couleursVase(r.ligne, r.vase));
 if (MOTIFS[params.get('motif')]) r.vaseMotif = params.get('motif');
 
 // Cadrage : le vase seul est plus bas que la plante de l'étape 1.
-const CADRE = AVEC_DAHLIA ? { cy: 0.62, h: 1.42, l: 1.28 } : { cy: 0.26, h: 1.0, l: 1.15 };
+const CADRE = AVEC_FLEUR ? { cy: 0.62, h: 1.42, l: 1.28 } : AVEC_BOUQUET ? { cy: 1.02, h: 1.75, l: 1.14 } : { cy: 0.26, h: 1.0, l: 1.15 };
 
 // ---------- Rendu ----------
 
@@ -45,7 +51,8 @@ try {
   document.getElementById('erreur').hidden = false;
   throw e;
 }
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+// ?px=1.5 : plafond de la densité de pixels (plus bas = plus fluide sur un téléphone lent, un peu moins net).
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, Number(params.get('px')) || 2));
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.setClearColor(0x000000, 0);
 conteneur.appendChild(renderer.domElement);
@@ -67,6 +74,7 @@ controles.maxPolarAngle = THREE.MathUtils.degToRad(88);
 
 let plante = null;
 let vase = null;
+let bouquet = null;
 let ilot = null;
 let poussieres = null;
 
@@ -93,10 +101,20 @@ function poserVase() {
   const y = ilot.userData.hauteurDessus(x, z) - 0.006;
   vase.position.set(x, y, z);
   scene.add(vase);
+  if (AVEC_BOUQUET) {
+    bouquet = construireBouquet(r, creerAleatoireLocal(r.graine * 17 + 3), DECOR, vase);
+    bouquet.position.set(x, y + vase.userData.hauteur, z);
+    scene.add(bouquet);
+  }
   const o = vase.userData.ombres;
   for (let i = 0; i < MAX_OMBRES; i++) {
     if (o[i]) U.uOmbres.value[i].set(x, y + o[i].y, z, o[i].rayon);
     else U.uOmbres.value[i].set(0, -10, 0, 0);
+  }
+  // La masse du bouquet projette sa propre ombre douce sur la mousse (4e sphère d'ombre).
+  if (bouquet) {
+    const m = bouquet.userData;
+    U.uOmbres.value[3].set(x, y + vase.userData.hauteur + m.masse.position.y, z, m.rayonMasse);
   }
   U.uContact.value.set(x, y, z, vase.userData.rayonPied * 2.3);
 }
@@ -104,14 +122,16 @@ function poserVase() {
 export function reconstruire() {
   if (plante) vider(plante);
   if (vase) vider(vase);
+  if (bouquet) vider(bouquet);
   plante = null;
   vase = null;
+  bouquet = null;
   if (ilot) vider(ilot);
   const graineIlot = creerAleatoireLocal(r.graine * 7919 + 13);
   ilot = construireIlot(r, graineIlot, DECOR, couleursPetalesSol());
   scene.add(ilot);
-  if (AVEC_DAHLIA) {
-    plante = construirePlante(r, creerAleatoireLocal(r.graine), DECOR);
+  if (AVEC_FLEUR) {
+    plante = ESPECES[FLEUR].construire(r, creerAleatoireLocal(r.graine), DECOR);
     plante.position.set(0.1, ilot.userData.hauteurDessus(0.1, 0.05), 0.05);
     scene.add(plante);
   } else {
@@ -123,8 +143,10 @@ export function reconstruire() {
 
 // Refait seulement le vase (changement de silhouette, de motif ou de proportions).
 export function reconstruireVase() {
-  if (AVEC_DAHLIA || !ilot) return;
+  if (AVEC_FLEUR || !ilot) return;
   if (vase) vider(vase);
+  if (bouquet) vider(bouquet);
+  bouquet = null;
   poserVase();
   appliquerReglages();
   majBoutons();
@@ -198,7 +220,7 @@ export function appliquerReglages() {
     vase.userData.ombreSol.material.uniforms.uForce.value = r.ombres ? 0.62 * r.ombreForce / 0.55 : 0.1;
   }
 
-  const mats = [...(plante?.userData.materiauxPetales || []), ...(ilot?.userData.materiauxPetales || [])];
+  const mats = [...(plante?.userData.materiauxPetales || []), ...(bouquet?.userData.materiauxPetales || []), ...(ilot?.userData.materiauxPetales || [])];
   for (const m of mats) {
     m.uniforms.uLongueur.value = r.longueurPetale;
     m.uniforms.uLargeur.value = r.largeurPetale;
@@ -243,7 +265,7 @@ function placerCamera() {
   const az = THREE.MathUtils.degToRad(-8);
   // ?gros=3 : gros plan sur la tête du dahlia ou sur le vase (pour inspecter les détails).
   const gros = Number(params.get('gros')) || 1;
-  if (gros > 1) controles.target.set(0, AVEC_DAHLIA ? 1.45 : 0.4, 0.05);
+  if (gros > 1) controles.target.set(0, Number(params.get('haut')) || (AVEC_FLEUR ? 1.4 : AVEC_BOUQUET ? 1.2 : 0.4), 0.05);
   camera.position.set(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)).multiplyScalar(distanceIdeale / gros).add(controles.target);
   if (gros > 1) controles.minDistance = 0.3;
   camera.lookAt(controles.target);
@@ -277,10 +299,25 @@ function boucle() {
     plante.rotation.z = b * (Math.sin(t * 0.9) * 0.012 + Math.sin(t * 1.7 + 1.3) * 0.005);
     plante.rotation.x = b * Math.sin(t * 0.7 + 0.4) * 0.008;
     plante.updateMatrixWorld();
-    plante.userData.tete.getWorldPosition(teteMonde);
-    U.uOmbres.value[0].set(teteMonde.x, teteMonde.y, teteMonde.z, r.tailleTete * 0.92);
+    // Ombres douces des têtes (sphères) : jusqu'à MAX_OMBRES par plante.
+    const liste = plante.userData.ombres || [{ objet: plante.userData.tete, rayon: r.tailleTete * 0.92 }];
+    for (let i = 0; i < MAX_OMBRES; i++) {
+      if (liste[i]) {
+        liste[i].objet.getWorldPosition(teteMonde);
+        U.uOmbres.value[i].set(teteMonde.x, teteMonde.y, teteMonde.z, liste[i].rayon);
+      } else {
+        U.uOmbres.value[i].set(0, -10, 0, 0);
+      }
+    }
     plante.getWorldPosition(piedMonde);
     U.uContact.value.set(piedMonde.x, piedMonde.y, piedMonde.z, 0.22);
+  }
+
+  if (bouquet) {
+    // Le bouquet se balance très doucement autour du col.
+    const b = r.balancement ? 1 : 0;
+    bouquet.rotation.z = b * (Math.sin(t * 0.8) * 0.006 + Math.sin(t * 1.5 + 0.7) * 0.003);
+    bouquet.rotation.x = b * Math.sin(t * 0.6 + 0.2) * 0.004;
   }
 
   controles.update();
@@ -315,12 +352,35 @@ document.getElementById('nouvelle-graine').addEventListener('click', () => {
   if (window.__panneau) window.__panneau.controllersRecursive().forEach((c) => c.updateDisplay());
 });
 document.querySelectorAll('[data-vase]').forEach((b) => b.addEventListener('click', () => choisirVase(b.dataset.vase)));
-document.getElementById('autre-motif').addEventListener('click', motifSuivant);
-if (AVEC_DAHLIA) document.getElementById('choix-vase').hidden = true;
+
+// Navigation entre le vase et les fleurs : on recharge la page avec ?fleur=… (le reste de l'adresse est conservé).
+function allerA(fleur) {
+  const p = new URLSearchParams(location.search);
+  p.delete('dahlia');
+  if (fleur) p.set('fleur', fleur);
+  else p.delete('fleur');
+  location.search = p.toString();
+}
+const autreMotif = document.getElementById('autre-motif');
+if (AVEC_FLEUR) {
+  document.getElementById('choix-vase').hidden = true;
+  document.getElementById('choix-fleur').hidden = false;
+  document.getElementById('nom-fleur').textContent = ESPECES[FLEUR].nom;
+  const i = ORDRE.indexOf(FLEUR);
+  document.getElementById('fleur-precedente').addEventListener('click', () => allerA(ORDRE[(i + ORDRE.length - 1) % ORDRE.length]));
+  document.getElementById('fleur-suivante').addEventListener('click', () => allerA(ORDRE[(i + 1) % ORDRE.length]));
+  document.getElementById('voir-fleurs').hidden = true;
+  autreMotif.textContent = 'Voir les vases';
+  autreMotif.addEventListener('click', () => allerA(null));
+} else {
+  autreMotif.addEventListener('click', motifSuivant);
+  document.getElementById('voir-fleurs').addEventListener('click', () => allerA(ORDRE[0]));
+}
+document.querySelector('.titre h1').textContent = AVEC_FLEUR ? ESPECES[FLEUR].nom : AVEC_BOUQUET ? 'Le bouquet' : 'Le vase';
 
 if (DEBUG) {
-  import('./debug.js').then((m) => m.ouvrirPanneau(r, { reconstruire, appliquerReglages, reconstruireVase, choisirVase }));
+  import('./debug.js').then((m) => m.ouvrirPanneau(r, { reconstruire, appliquerReglages, reconstruireVase, choisirVase, allerA, fleur: FLEUR }));
 }
 
 // Pour les captures et l'exploration à la main.
-window.__scene = { r, reconstruire, reconstruireVase, choisirVase, appliquerReglages, renderer };
+window.__scene = { r, reconstruire, reconstruireVase, choisirVase, appliquerReglages, renderer, camera, controles, scene };

@@ -41,6 +41,24 @@ export const VASES = {
   },
 };
 
+// Couleurs des autres espèces : chaque rôle prend une teinte de la palette de la ligne (indice dans `couleurs`).
+// Les teintes sombres et claires intermédiaires sont calculées à partir de celles-ci dans les shaders.
+const INDICES = {
+  araignee: { sombre: 2, clair: 0, coeur: 3 },
+  scabieuse: { petale: 2, dome: 0, pin: 1 },
+  branche: { bourgeon: 4, pointe: 1 },
+  baies: { baie: 2, baieClaire: 1 },
+  fritillaire: { clair: 3, sombre: 2, feuille: 4 },
+  allium: { fleur: 2, coeur: 0 },
+  craspedia: { boule: 3 },
+  grappe: { fleur: 0, bouton: 1 },
+  feuillage: { feuille: 4 },
+};
+export function couleursEspece(ligne, espece) {
+  const palette = PALETTES[ligne]?.couleurs || PALETTES.I.couleurs;
+  return Object.fromEntries(Object.entries(INDICES[espece] || {}).map(([role, i]) => [role, palette[i]]));
+}
+
 // Décor commun à toutes les scènes : mousse, terre, fond chaud.
 export const DECOR = {
   fondHaut: '#EFD7AE', fondMilieu: '#E3C597', fondBas: '#C9A275',
@@ -48,4 +66,5 @@ export const DECOR = {
   herbe: ['#6E9442', '#86A955', '#5A7C34'],
   terreHaut: '#8A5E3C', terre: '#6E4A2E', terreBas: '#3E2817', caillou: '#C9A275',
   tige: '#6E8F4E', feuille: '#7FA05A', feuilleSombre: '#4E6E36',
+  bois: '#6B4B36', boisClair: '#9A7352',
 };
