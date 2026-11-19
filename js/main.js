@@ -29,6 +29,9 @@ let indiceCouleur = params.has('couleur') ? Number(params.get('couleur')) : null
 const AVEC_BOUQUET = !AVEC_FLEUR && params.get('bouquet') !== '0';
 // ?compose=1 : on compose le bouquet jour après jour (le nouvel élément se pose, les autres se décalent) ; ?jour=N : vase arrêté au jour N.
 const COMPOSE = AVEC_BOUQUET && params.has('compose');
+// Sans paramètre de banc d'essai, c'est l'application : le cabinet et le tiroir du jour (?apercu=1 = ancien bouquet complet).
+const MODE_APP = AVEC_BOUQUET && !COMPOSE && !['jour', 'bouquet', 'vase', 'motif', 'apercu'].some((k) => params.has(k));
+let sansVase = MODE_APP; // avant le choix du vase (jour 1), la mousse est seule
 const JOUR_FIXE = AVEC_BOUQUET && !COMPOSE ? Math.min(DERNIER_JOUR, Math.max(0, Math.floor(Number(params.get('jour')) || 0))) : 0;
 let elements = []; // éléments du bouquet ; fixé plus bas, une fois la ligne connue
 let jourCourant = 1; // jour à jouer en mode composer
@@ -49,7 +52,7 @@ Object.assign(r, couleursVase(r.ligne, r.vase));
 if (MOTIFS[params.get('motif')]) r.vaseMotif = params.get('motif');
 
 // Cadrage : le vase seul est plus bas que la plante de l'étape 1.
-elements = COMPOSE ? [] : elementsJusquA(JOUR_FIXE || DERNIER_JOUR, r.ligne);
+elements = COMPOSE || MODE_APP ? [] : elementsJusquA(JOUR_FIXE || DERNIER_JOUR, r.ligne);
 
 const CADRE = AVEC_FLEUR ? { cy: 0.62, h: 1.42, l: 1.28 } : AVEC_BOUQUET ? { cy: 1.02, h: 1.75, l: 1.14 } : { cy: 0.26, h: 1.0, l: 1.15 };
 
@@ -89,6 +92,8 @@ let vase = null;
 let bouquet = null;
 let ilot = null;
 const piedVase = new THREE.Vector3();
+let scenePause = false; // vrai quand le cabinet cache la scène : on ne la dessine plus
+const cadrage = { zoom: 1, decal: 0 }; // zoom et décalage vertical de la vue (tiroir : la scène monte au-dessus du panneau)
 let apparitionVase = null; // { debut } : le vase arrive d'en haut et se pose quand on le choisit (mode composer)
 let etincelles = null; // gerbe de fin de ligne
 let secousse = null; // petit élan du bouquet complet
@@ -111,10 +116,17 @@ function vider(objet) {
 
 // Pose le vase sur la mousse et règle ses ombres douces (sphères) et son ombre de contact.
 function poserVase() {
-  vase = construireVase(r, creerAleatoireLocal(r.graine * 31 + 5));
   const x = 0.04;
   const z = 0.02;
   const y = ilot.userData.hauteurDessus(x, z) - 0.006;
+  if (sansVase) {
+    // Pas encore de vase : la mousse est seule, sans ombres de vase ni de bouquet.
+    piedVase.set(x, y, z);
+    for (let i = 0; i < MAX_OMBRES; i++) U.uOmbres.value[i].set(0, -10, 0, 0);
+    U.uContact.value.set(0, 0, 0, 0);
+    return;
+  }
+  vase = construireVase(r, creerAleatoireLocal(r.graine * 31 + 5));
   vase.position.set(x, y, z);
   scene.add(vase);
   if (AVEC_BOUQUET) {
@@ -276,7 +288,7 @@ function redimensionner() {
   distanceIdeale = Math.max(dHaut, dLarge);
   controles.minDistance = distanceIdeale * 0.42;
   controles.maxDistance = distanceIdeale * 1.5;
-  camera.updateProjectionMatrix();
+  appliquerCadrage(w, h);
   return { avant, ancienne };
 }
 
@@ -312,6 +324,10 @@ function boucle() {
   const dt = Math.min(horloge.getDelta(), 0.05);
   U.uTemps.value += dt;
   const t = U.uTemps.value;
+  if (scenePause) {
+    requestAnimationFrame(boucle);
+    return;
+  }
 
   if (plante) {
     // Léger balancement de toute la plante autour de son pied.
@@ -645,6 +661,127 @@ if (COMPOSE) {
   document.getElementById('voir-complet').addEventListener('click', () => allerA(null));
   afficherJour();
 }
+
+// ---------- Pour l'application (cabinet et tiroir du jour) ----------
+
+function appliquerCadrage(w, h) {
+  camera.zoom = cadrage.zoom;
+  if (cadrage.decal) camera.setViewOffset(w, h, 0, cadrage.decal * h, w, h);
+  else camera.clearViewOffset();
+  camera.updateProjectionMatrix();
+}
+
+// Rend un objet seul (fond transparent) dans une petite image : mini-aperçu d'une option (mis en cache).
+const cacheApercus = new Map();
+function apercu(espece, hexCouleur, role) {
+  const cle = `${r.ligne}|${role}|${espece}|${hexCouleur}`;
+  if (cacheApercus.has(cle)) return cacheApercus.get(cle);
+  const T = 192;
+  const sc = new THREE.Scene();
+  const rr = { ...r };
+  let objet;
+  let centre;
+  let rayon;
+  if (role === 'vase') {
+    Object.assign(rr, { vase: espece, vaseMotif: SILHOUETTES[espece].motif }, couleursVase(r.ligne, espece));
+    objet = construireVase(rr, creerAleatoireLocal(5));
+    sc.add(objet);
+    objet.updateMatrixWorld(true);
+    centre = new THREE.Vector3(0, rr.vaseHauteur * 0.5, 0);
+    rayon = rr.vaseHauteur * 0.62;
+  } else {
+    if (espece === 'dahlia' && hexCouleur) Object.assign(rr, { couleurExterieur: hexCouleur, couleurCoeur: teinteProche(hexCouleur, 1.25, 0.8), couleurPointe: teinteProche(hexCouleur, 1.3, 0.55) });
+    objet = ESPECES[espece].construire(rr, creerAleatoireLocal(r.graine), DECOR, { couleur: hexCouleur, detail: 0.65 });
+    sc.add(objet);
+    objet.updateMatrixWorld(true);
+    if (role === 'vedette') {
+      // On cadre la tête : son centre et son rayon (la forme des pétales est calculée dans le shader).
+      const tete = objet.userData.tete || objet;
+      centre = tete.getWorldPosition(new THREE.Vector3());
+      rayon = (objet.userData.ombres?.[0]?.rayon ?? rr.tailleTete * 0.92) * 1.32;
+    } else {
+      const boite = new THREE.Box3().setFromObject(objet);
+      centre = boite.getCenter(new THREE.Vector3());
+      const t = boite.getSize(new THREE.Vector3());
+      rayon = Math.max(t.x, t.y, t.z) * 0.56;
+    }
+  }
+  const cam = new THREE.PerspectiveCamera(30, 1, 0.05, 50);
+  const el = THREE.MathUtils.degToRad(19);
+  const az = THREE.MathUtils.degToRad(-8);
+  const d = (rayon / Math.tan(THREE.MathUtils.degToRad(15))) * 1.12;
+  cam.position.set(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)).multiplyScalar(d).add(centre);
+  cam.lookAt(centre);
+  // Sans ombres portées des sphères de la scène principale ni ombre de contact.
+  const sauve = U.uOmbres.value.map((v) => v.clone());
+  U.uOmbres.value.forEach((v) => v.set(0, -10, 0, 0));
+  const rt = new THREE.WebGLRenderTarget(T, T, { samples: 4 });
+  rt.texture.colorSpace = THREE.SRGBColorSpace;
+  renderer.setRenderTarget(rt);
+  renderer.setClearColor(0x000000, 0);
+  renderer.clear();
+  renderer.render(sc, cam);
+  renderer.setRenderTarget(null);
+  const tampon = new Uint8Array(T * T * 4);
+  renderer.readRenderTargetPixels(rt, 0, 0, T, T, tampon);
+  U.uOmbres.value.forEach((v, i) => v.copy(sauve[i]));
+  const toile = document.createElement('canvas');
+  toile.width = T;
+  toile.height = T;
+  const g = toile.getContext('2d');
+  const img = g.createImageData(T, T);
+  for (let y = 0; y < T; y++) img.data.set(tampon.subarray((T - 1 - y) * T * 4, (T - y) * T * 4), y * T * 4);
+  g.putImageData(img, 0, 0);
+  const url = toile.toDataURL('image/png');
+  rt.dispose();
+  sc.traverse((o) => {
+    if (o.geometry) o.geometry.dispose();
+    if (o.material) {
+      o.material.uniforms?.uMasque?.value.dispose();
+      o.material.dispose();
+    }
+  });
+  cacheApercus.set(cle, url);
+  return url;
+}
+
+const api = {
+  afficherScene(visible) {
+    scenePause = !visible;
+    conteneur.style.visibility = visible ? 'visible' : 'hidden';
+  },
+  cadrer(mode) {
+    const modes = { tiroir: { zoom: 0.72, decal: 0.16 }, ligne: { zoom: 0.9, decal: 0.05 } };
+    Object.assign(cadrage, modes[mode] || { zoom: 1, decal: 0 });
+    appliquerCadrage(conteneur.clientWidth, conteneur.clientHeight);
+  },
+  // Pose la composition d'une ligne : vase (ou mousse seule), éléments déjà là, éléments nouveaux qui se posent.
+  composer({ ligne, vase: nom, elements: base, nouveaux = [], animerVase = false }) {
+    r.ligne = ligne;
+    const d = DAHLIA[ligne];
+    Object.assign(r, { couleurExterieur: d.exterieur, couleurCoeur: d.coeur, couleurPointe: d.pointe });
+    if (nom) {
+      r.vase = nom;
+      r.vaseMotif = SILHOUETTES[nom].motif;
+      Object.assign(r, couleursVase(ligne, nom));
+      sansVase = false;
+    } else {
+      sansVase = true;
+    }
+    elements = [...base];
+    reconstruire();
+    if (animerVase && vase) {
+      apparitionVase = { debut: null };
+      vase.position.y = piedVase.y + 0.7;
+    }
+    nouveaux.forEach((el, i) => bouquet?.userData.ajouter(el, true, i * 0.12));
+    elements.push(...nouveaux);
+  },
+  apercu,
+  celebrer: () => vase && celebrer(),
+};
+
+if (MODE_APP) import('./app.js').then((m) => m.demarrerApp(api));
 
 if (DEBUG) {
   import('./debug.js').then((m) => m.ouvrirPanneau(r, { reconstruire, appliquerReglages, reconstruireVase, choisirVase, allerA, fleur: FLEUR }));

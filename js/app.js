@@ -1,0 +1,339 @@
+// Étape 4 : le cabinet à 24 tiroirs et le tiroir du jour.
+// Cabinet de 6 colonnes sur 4 lignes (une ligne = un vase, six jours). Le tiroir du jour s'ouvre à l'arrivée ; les jours
+// passés restent ouverts (on peut rattraper ou changer un choix) ; les jours futurs sont fermés. Un jour passé sans
+// choix reçoit un élément surprise, remplaçable. Pas de compteur, pas de reproche : un choix se fait en un geste.
+// Les choix sont gardés en mémoire pour cette étape ; la sauvegarde (lien, étape 5) viendra s'y brancher via `etat`.
+
+import { JOURS as PLAN, NOMS_COULEURS, MESSAGE_SUITE_ARRIVE, ROLES } from './days.js';
+import { FLEURS, VASES_NOMS } from './flowers.js';
+import { PALETTES, VASES } from './palettes.js';
+import { optionsDuJour, elementsDuChoix, jourGlobal } from './composition.js';
+import { SILHOUETTES } from './vase.js';
+
+const LIGNES = ['I', 'II', 'III', 'IV'];
+const NOMS_LIGNES = { I: 'Rose poudré & lilas', II: 'Lilas vif & corail', III: 'Orange flamboyant', IV: 'Rouge & blanc de Noël' };
+const ligneDe = (jour) => LIGNES[Math.floor((jour - 1) / 6)];
+const jourDeLigne = (jour) => ((jour - 1) % 6) + 1;
+const ROLE = { 1: 'vase', 2: 'vedette', 3: 'vedette', 4: 'vedette', 5: 'ligne', 6: 'folle' };
+
+// Jour du calendrier selon l'horloge locale (ou ?date=AAAA-MM-JJ) : 0 avant le 1er décembre, 1 à 24, puis 24.
+function jourDuJour(params) {
+  const d = params.get('date') ? new Date(params.get('date') + 'T12:00:00') : new Date();
+  if (Number.isNaN(d.getTime())) return 0;
+  const y = d.getFullYear();
+  const m = d.getMonth();
+  if (y < 2026 || (y === 2026 && m < 11)) return 0;
+  if (y === 2026 && m === 11) return Math.min(24, d.getDate());
+  return 24;
+}
+
+const el = (id) => document.getElementById(id);
+// Typographie française : espaces insécables dans les guillemets et avant : ; ? ! (aucun signe seul en début de ligne).
+const typo = (t) => t.replace(/« /g, '« ').replace(/ »/g, ' »').replace(/ ([:;?!])/g, ' $1');
+const creer = (tag, classe, texte) => {
+  const e = document.createElement(tag);
+  if (classe) e.className = classe;
+  if (texte != null) e.textContent = texte;
+  return e;
+};
+
+export function demarrerApp(api) {
+  const params = new URLSearchParams(location.search);
+  const aujourdhui = jourDuJour(params);
+  const lotPublie = Number(params.get('lot')) || 1;
+  const choix = {}; // jour -> { espece, couleur, surprise }
+  const etat = { choix, aujourdhui };
+  window.__etat = etat;
+
+  const cabinet = el('cabinet');
+  const tiroir = el('tiroir');
+  document.body.classList.add('app');
+  const variante = params.get('cabinet');
+  if (['a', 'b', 'c', 'd'].includes(variante)) cabinet.dataset.cabinet = variante;
+  let vue = 'cabinet';
+  let jourOuvert = 0;
+
+  // ---------- Choix, surprises, composition d'une ligne ----------
+
+  const hex = (ligne, indice) => PALETTES[ligne].couleurs[indice];
+  const hasard = (jour) => (Math.imul(jour * 2654435761 + 20261201, 40503) >>> 0) % 3;
+
+  // Choix d'un jour : celui du joueur, ou l'élément surprise des jours passés restés sans choix.
+  function choixDe(jour) {
+    if (choix[jour]) return choix[jour];
+    if (jour < aujourdhui) {
+      const ligne = ligneDe(jour);
+      const o = optionsDuJour(ligne, jourDeLigne(jour))[hasard(jour)];
+      choix[jour] = { espece: o.espece, couleur: o.couleur, surprise: true };
+      return choix[jour];
+    }
+    return null;
+  }
+
+  const optionComplete = (ligne, c) => ({ espece: c.espece, couleur: c.couleur, hex: hex(ligne, c.couleur) });
+
+  // Éléments du bouquet d'une ligne, sauf éventuellement ceux d'un jour (qu'on est en train de remplacer).
+  function elementsDe(ligne, saufJour = 0) {
+    const liste = [];
+    for (let jl = 2; jl <= 6; jl++) {
+      const jour = jourGlobal(ligne, jl);
+      if (jour === saufJour) continue;
+      const c = choixDe(jour);
+      if (c) liste.push(...elementsDuChoix(ligne, jl, optionComplete(ligne, c)));
+    }
+    return liste;
+  }
+  const vaseDe = (ligne) => choixDe(jourGlobal(ligne, 1))?.espece || null;
+  const ligneComplete = (ligne) => {
+    for (let jl = 1; jl <= 6; jl++) if (!choixDe(jourGlobal(ligne, jl))) return false;
+    return true;
+  };
+
+  // ---------- Petites aides d'interface ----------
+
+  function bulle(texte) {
+    const b = creer('div', 'bulle', texte);
+    document.body.appendChild(b);
+    setTimeout(() => b.remove(), 2400);
+  }
+
+  function pastille(couleurHex, surprise = false) {
+    const p = creer('span', 'pastille-case');
+    p.style.background = couleurHex;
+    if (surprise) p.textContent = '✦';
+    return p;
+  }
+
+  // Silhouette de vase (SVG) aux couleurs de la ligne, pour la vignette d'une ligne terminée.
+  function vignetteVase(ligne, nom) {
+    const prof = SILHOUETTES[nom].profil;
+    const W = 34;
+    const H = 40;
+    const rmax = Math.max(...prof.map(([, w]) => w));
+    const pts = prof.map(([u, w]) => [W / 2 + (w / rmax) * (W / 2 - 1), 3 + u * (H - 6)]);
+    const g = [...pts, ...pts.slice().reverse().map(([x, y]) => [W - x, y])];
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    svg.setAttribute('width', String(W));
+    svg.setAttribute('height', String(H));
+    const poly = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    poly.setAttribute('d', 'M' + g.map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join('L') + 'Z');
+    poly.setAttribute('fill', VASES[ligne][nom].corps);
+    poly.setAttribute('stroke', 'rgba(60,35,20,0.55)');
+    poly.setAttribute('stroke-width', '1');
+    poly.setAttribute('stroke-linejoin', 'round');
+    svg.appendChild(poly);
+    return svg;
+  }
+
+  // ---------- Cabinet ----------
+
+  function dessinerCabinet() {
+    const grille = el('cabinet-grille');
+    grille.replaceChildren();
+    for (const ligne of LIGNES) {
+      const bloc = creer('section', 'bloc-ligne');
+      const entete = creer('button', 'ligne-entete');
+      entete.type = 'button';
+      const nom = creer('span', 'ligne-nom', `Ligne ${ligne} · ${NOMS_LIGNES[ligne]}`);
+      entete.appendChild(nom);
+      if (ligneComplete(ligne)) {
+        const fin = creer('span', 'ligne-complet');
+        fin.append(vignetteVase(ligne, vaseDe(ligne)), creer('span', null, 'complet'));
+        entete.appendChild(fin);
+      }
+      entete.addEventListener('click', () => voirLigne(ligne));
+      bloc.appendChild(entete);
+      const rang = creer('div', 'rang-tiroirs');
+      for (let jl = 1; jl <= 6; jl++) {
+        const jour = jourGlobal(ligne, jl);
+        const b = creer('button', 'case');
+        b.type = 'button';
+        b.dataset.jour = String(jour);
+        const num = creer('span', 'case-numero', String(jour));
+        const c = jour <= aujourdhui ? choixDe(jour) : null;
+        if (jour > aujourdhui) b.classList.add('ferme');
+        else if (jour === aujourdhui) b.classList.add('du-jour');
+        if (c) {
+          b.classList.add('choisi');
+          b.appendChild(pastille(hex(ligne, c.couleur), c.surprise));
+        } else {
+          b.appendChild(creer('span', 'bouton-laiton'));
+        }
+        if (jour === aujourdhui) b.classList.add('aujourdhui');
+        b.appendChild(num);
+        b.setAttribute('aria-label', jour > aujourdhui ? `Jour ${jour}, à ouvrir le ${jour} décembre` : `Jour ${jour}`);
+        b.addEventListener('click', () => {
+          if (jour > aujourdhui) {
+            b.classList.remove('secoue');
+            void b.offsetWidth;
+            b.classList.add('secoue');
+            bulle(aujourdhui === 0 ? "Le cabinet s'ouvre le 1er décembre." : `Ce tiroir s'ouvre le ${jour} décembre.`);
+          } else ouvrirTiroir(jour);
+        });
+        rang.appendChild(b);
+      }
+      bloc.appendChild(rang);
+      grille.appendChild(bloc);
+    }
+    el('cabinet-sous-titre').textContent = aujourdhui === 0 ? "S'ouvre le 1er décembre" : aujourdhui >= 24 ? 'Les vingt-quatre tiroirs sont ouverts' : `Décembre · jour ${aujourdhui}`;
+  }
+
+  function montrerCabinet() {
+    vue = 'cabinet';
+    jourOuvert = 0;
+    api.afficherScene(false);
+    tiroir.hidden = true;
+    dessinerCabinet();
+    cabinet.hidden = false;
+    document.body.classList.remove('vue-tiroir');
+  }
+
+  // ---------- Scène : bouquet d'une ligne ----------
+
+  function poserScene(ligne, { saufJour = 0, nouveaux = [], animerVase = false } = {}) {
+    api.composer({ ligne, vase: vaseDe(ligne), elements: elementsDe(ligne, saufJour), nouveaux, animerVase });
+  }
+
+  function voirLigne(ligne) {
+    // Toucher une ligne du cabinet affiche son vase (lecture seule).
+    vue = 'ligne';
+    cabinet.hidden = true;
+    tiroir.hidden = false;
+    document.body.classList.add('vue-tiroir');
+    poserScene(ligne);
+    api.afficherScene(true);
+    api.cadrer('ligne');
+    el('tiroir-titre').textContent = `Ligne ${ligne} · ${NOMS_LIGNES[ligne]}`;
+    const panneau = el('tiroir-panneau');
+    panneau.replaceChildren();
+    panneau.classList.add('bas');
+    panneau.classList.remove('haut');
+    const retour = creer('button', 'bouton', 'Retour au cabinet');
+    retour.type = 'button';
+    retour.addEventListener('click', montrerCabinet);
+    panneau.appendChild(retour);
+  }
+
+  // ---------- Tiroir du jour ----------
+
+  async function ouvrirTiroir(jour) {
+    if (jour > aujourdhui) return;
+    vue = 'tiroir';
+    jourOuvert = jour;
+    const ligne = ligneDe(jour);
+    cabinet.hidden = true;
+    tiroir.hidden = false;
+    document.body.classList.add('vue-tiroir');
+    poserScene(ligne);
+    api.afficherScene(true);
+    api.cadrer('tiroir');
+    const jl = jourDeLigne(jour);
+    el('tiroir-titre').textContent = `Jour ${jour} · ${ROLES[ROLE[jl]]}`;
+    const c = choixDe(jour);
+    if (c && !c.surprise) afficherFiche(jour);
+    else await afficherOptions(jour);
+  }
+
+  async function afficherOptions(jour) {
+    const ligne = ligneDe(jour);
+    const jl = jourDeLigne(jour);
+    const role = ROLE[jl];
+    const panneau = el('tiroir-panneau');
+    panneau.replaceChildren();
+    panneau.classList.remove('bas');
+    const actuel = choix[jour] || null;
+    if (actuel?.surprise) panneau.appendChild(creer('p', 'note-surprise', '✦ Élément surprise : tu peux le remplacer par un de ces trois.'));
+    if (PLAN[jour].lot > lotPublie) panneau.appendChild(creer('p', 'note-suite', MESSAGE_SUITE_ARRIVE));
+    const options = optionsDuJour(ligne, jl);
+    const cartes = creer('div', 'cartes');
+    let choisie = null;
+    const bouton = creer('button', 'bouton principal', 'Poser dans le bouquet');
+    bouton.type = 'button';
+    bouton.disabled = true;
+    options.forEach((o, i) => {
+      const carte = creer('button', 'carte');
+      carte.type = 'button';
+      const img = creer('img', 'carte-apercu');
+      img.alt = '';
+      img.width = 96;
+      img.height = 96;
+      const nom = creer('span', 'carte-nom', o.nom);
+      const col = creer('span', 'carte-couleur');
+      col.append(pastille(o.hex), document.createTextNode(o.nomCouleur));
+      carte.append(img, nom, col);
+      carte.addEventListener('click', () => {
+        choisie = o;
+        cartes.querySelectorAll('.carte').forEach((c) => c.classList.toggle('actif', c === carte));
+        bouton.disabled = false;
+      });
+      cartes.appendChild(carte);
+      // Mini-aperçu rendu par la scène (mis en cache), un par un pour ne pas bloquer l'ouverture.
+      setTimeout(() => {
+        if (jourOuvert !== jour || vue !== 'tiroir') return;
+        img.src = api.apercu(o.espece, o.hex, role);
+      }, 40 + i * 60);
+    });
+    panneau.appendChild(cartes);
+    bouton.addEventListener('click', () => {
+      if (!choisie) return;
+      poser(jour, choisie);
+    });
+    panneau.appendChild(bouton);
+  }
+
+  function poser(jour, option) {
+    const ligne = ligneDe(jour);
+    const jl = jourDeLigne(jour);
+    choix[jour] = { espece: option.espece, couleur: option.couleur, surprise: false };
+    if (jl === 1) {
+      poserScene(ligne, { animerVase: true });
+    } else {
+      // Le générateur recalcule la composition : le nouvel élément se pose, les autres se décalent.
+      api.composer({ ligne, vase: vaseDe(ligne), elements: elementsDe(ligne, jour), nouveaux: elementsDuChoix(ligne, jl, optionComplete(ligne, choix[jour])), animerVase: false });
+    }
+    afficherFiche(jour);
+    if (ligneComplete(ligne) && jl >= 2) setTimeout(() => vue === 'tiroir' && api.celebrer(), 1500);
+  }
+
+  function afficherFiche(jour) {
+    const ligne = ligneDe(jour);
+    const jl = jourDeLigne(jour);
+    const c = choix[jour];
+    const panneau = el('tiroir-panneau');
+    panneau.replaceChildren();
+    panneau.classList.remove('bas');
+    const nom = jl === 1 ? VASES_NOMS[c.espece] : FLEURS[c.espece].nom;
+    const fiche = creer('div', 'fiche');
+    fiche.appendChild(creer('p', 'fiche-etiquette', 'Posé dans ton bouquet'));
+    const titre = creer('h2', 'fiche-titre');
+    titre.append(pastille(hex(ligne, c.couleur)), document.createTextNode(nom));
+    fiche.appendChild(titre);
+    const anecdote = jl === 1 ? null : FLEURS[c.espece].anecdote;
+    if (anecdote) {
+      fiche.appendChild(creer('p', 'fiche-etiquette', 'Le saviez-tu ?'));
+      fiche.appendChild(creer('p', 'fiche-anecdote', typo(anecdote)));
+    }
+    const message = PLAN[jour].message;
+    if (message) {
+      fiche.appendChild(creer('p', 'fiche-etiquette', 'Le mot du jour'));
+      fiche.appendChild(creer('p', 'fiche-mot', typo(message)));
+    }
+    panneau.appendChild(fiche);
+    const rang = creer('div', 'rang-boutons');
+    const changer = creer('button', 'bouton', 'Changer mon choix');
+    changer.type = 'button';
+    changer.addEventListener('click', () => afficherOptions(jour));
+    const retour = creer('button', 'bouton principal', 'Retour au cabinet');
+    retour.type = 'button';
+    retour.addEventListener('click', montrerCabinet);
+    rang.append(changer, retour);
+    panneau.appendChild(rang);
+  }
+
+  el('tiroir-retour').addEventListener('click', montrerCabinet);
+
+  // ---------- Arrivée : le tiroir du jour s'ouvre tout seul ----------
+  if (aujourdhui >= 1 && aujourdhui <= 24) ouvrirTiroir(Math.min(aujourdhui, 24));
+  else montrerCabinet();
+}

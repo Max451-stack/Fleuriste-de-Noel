@@ -10,6 +10,11 @@
 
 * { box-sizing: border-box; }
 
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
 html, body {
   margin: 0;
   height: 100%;
@@ -166,6 +171,105 @@ body.mode-composer #rangee-fleurs { display: none; }
 .pastille-couleur.defaut {
   background: rgba(255, 246, 228, 0.85); color: var(--encre); font-size: 1.15rem; line-height: 1; opacity: 1;
 }
+/* ---------- Application : cabinet à 24 tiroirs et tiroir du jour ---------- */
+body.app .titre, body.app .actions { display: none; }
+.cabinet {
+  --laque: #8C5630; --laque-clair: #AB7040; --laque-sombre: #5C361C; --laiton: #E3BC63;
+  --bois: #3E2412; --texte: #F7E8D0;
+  position: fixed; inset: 0; z-index: 6; overflow-y: auto; padding: max(18px, env(safe-area-inset-top)) 14px 24px; display: flex; flex-direction: column;
+  background: radial-gradient(ellipse 90% 60% at 20% 8%, rgba(255, 240, 210, 0.22), transparent 60%),
+    linear-gradient(170deg, #F0D9B0, #E3C597 55%, #C9A275);
+  color: var(--encre);
+}
+.cabinet[data-cabinet="a"] { --laque: #7A3030; --laque-clair: #9A4646; --laque-sombre: #4E1C1C; --bois: #3A1E14; }
+.cabinet[data-cabinet="b"] { --laque: #36533F; --laque-clair: #4E7058; --laque-sombre: #1F3326; --bois: #22301F; }
+.cabinet[data-cabinet="c"] { --laque: #2D4468; --laque-clair: #46628C; --laque-sombre: #1A2840; --bois: #1D2536; }
+.cabinet[data-cabinet="d"] { --laque: #8C5630; --laque-clair: #AB7040; --laque-sombre: #5C361C; --bois: #3E2412; }
+.cabinet-entete { text-align: center; margin: auto 0 14px; }
+.cabinet-entete h1 { margin: 0; font-weight: normal; font-size: 1.35rem; letter-spacing: 0.02em; }
+.cabinet-entete p { margin: 3px 0 0; font-style: italic; color: var(--encre-douce); font-size: 0.92rem; }
+.cabinet-grille {
+  margin-bottom: auto; display: flex; flex-direction: column; gap: 12px; padding: 12px 10px 14px; border-radius: 16px;
+  background: linear-gradient(180deg, var(--bois), color-mix(in srgb, var(--bois) 70%, black));
+  box-shadow: 0 10px 28px rgba(60, 30, 14, 0.38), inset 0 1px 0 rgba(255, 230, 190, 0.18);
+}
+.bloc-ligne { display: flex; flex-direction: column; gap: 5px; }
+.ligne-entete {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 36px; padding: 0 6px;
+  border: 0; background: transparent; color: var(--texte); font: inherit; font-size: 0.82rem; letter-spacing: 0.04em;
+  text-align: left; cursor: pointer;
+}
+.ligne-complet { display: inline-flex; align-items: center; gap: 6px; color: var(--laiton); font-style: italic; }
+.rang-tiroirs { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
+.case {
+  position: relative; display: flex; align-items: center; justify-content: center; height: 72px; padding: 0; border-radius: 8px;
+  border: 1px solid rgba(0, 0, 0, 0.35); cursor: pointer; font: inherit;
+  background: linear-gradient(180deg, var(--laque-clair), var(--laque) 55%, var(--laque-sombre));
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.22), inset 0 -3px 5px rgba(0, 0, 0, 0.35), 0 2px 3px rgba(0, 0, 0, 0.4);
+}
+.case-numero { position: absolute; top: 4px; left: 0; right: 0; text-align: center; font-size: 0.66rem; color: rgba(247, 232, 208, 0.75); letter-spacing: 0.06em; }
+.bouton-laiton {
+  width: 14px; height: 14px; margin-top: 10px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #FFF0B8, var(--laiton) 55%, #8F6A22); box-shadow: 0 2px 3px rgba(0, 0, 0, 0.5);
+}
+.pastille-case {
+  display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; margin-top: 12px; border-radius: 50%;
+  border: 2px solid rgba(255, 244, 220, 0.9); box-shadow: 0 2px 4px rgba(0, 0, 0, 0.45); font-size: 0.72rem; color: rgba(60, 30, 14, 0.8);
+}
+.case.ferme { filter: brightness(0.72) saturate(0.8); }
+.case.ferme .bouton-laiton { opacity: 0.6; }
+.case.du-jour {
+  background: linear-gradient(180deg, #FFE9A8, #F2C45A 55%, #C8902A);
+  box-shadow: 0 0 0 2px #FFF1C2, 0 0 16px 3px rgba(255, 214, 120, 0.85), inset 0 2px 0 rgba(255, 255, 255, 0.6);
+  animation: respire 3.2s ease-in-out infinite;
+}
+.case.du-jour .case-numero { color: #6A4410; }
+.case.aujourdhui:not(.du-jour) { box-shadow: 0 0 0 2px #FFF1C2, inset 0 2px 0 rgba(255, 255, 255, 0.22), 0 2px 3px rgba(0, 0, 0, 0.4); }
+@keyframes respire { 50% { box-shadow: 0 0 0 2px #FFF1C2, 0 0 24px 6px rgba(255, 214, 120, 1), inset 0 2px 0 rgba(255, 255, 255, 0.6); } }
+.case.secoue { animation: secoue 0.35s; }
+@keyframes secoue { 25% { transform: translateX(-3px); } 75% { transform: translateX(3px); } }
+@media (prefers-reduced-motion: reduce) { .case.du-jour { animation: none; } }
+
+.tiroir { position: fixed; inset: 0; z-index: 6; pointer-events: none; display: flex; flex-direction: column; justify-content: space-between; }
+.tiroir-haut { display: flex; align-items: center; gap: 10px; padding: max(12px, env(safe-area-inset-top)) 12px 0; pointer-events: none; }
+.tiroir-retour {
+  pointer-events: auto; flex: none; min-height: 44px; padding: 0 16px; border-radius: 999px; font: inherit; font-size: 0.98rem; cursor: pointer;
+  border: 1px solid rgba(110, 74, 46, 0.35); background: rgba(255, 246, 228, 0.88); color: var(--encre);
+  box-shadow: 0 4px 12px rgba(90, 53, 24, 0.18);
+}
+.tiroir-titre {
+  min-width: 0; overflow-wrap: anywhere; hyphens: auto;
+  flex: 1; padding: 8px 14px; border-radius: 14px; background: rgba(255, 246, 228, 0.72); color: var(--encre);
+  font-size: 0.95rem; line-height: 1.25;
+}
+.tiroir-panneau {
+  pointer-events: auto; display: flex; flex-direction: column; gap: 10px; padding: 14px 14px max(16px, env(safe-area-inset-bottom));
+  border-radius: 22px 22px 0 0; background: linear-gradient(180deg, rgba(255, 247, 232, 0.95), rgba(244, 228, 198, 0.98));
+  box-shadow: 0 -8px 26px rgba(90, 53, 24, 0.28); max-height: 52vh; overflow-y: auto;
+}
+.tiroir-panneau.bas { align-self: center; width: min(320px, 100%); border-radius: 18px; margin-bottom: 18px; background: none; box-shadow: none; padding: 0; }
+.cartes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.carte {
+  display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 4px 8px; border-radius: 14px; font: inherit;
+  border: 2px solid rgba(110, 74, 46, 0.2); background: rgba(255, 252, 244, 0.9); color: var(--encre); cursor: pointer; min-width: 0;
+}
+.carte.actif { border-color: #6E4A2E; background: #FFF6DC; box-shadow: 0 0 0 2px rgba(255, 220, 140, 0.8); }
+.carte-apercu { width: 96px; height: 96px; max-width: 100%; border-radius: 12px; background: rgba(240, 217, 176, 0.45); object-fit: contain; }
+.carte-nom { font-size: 0.9rem; line-height: 1.15; text-align: center; max-width: 100%; overflow-wrap: anywhere; hyphens: auto; }
+.carte-couleur { display: inline-flex; align-items: center; gap: 5px; font-size: 0.74rem; color: var(--encre-douce); }
+.carte-couleur .pastille-case { width: 12px; height: 12px; margin: 0; border-width: 1px; }
+.bouton.principal { background: #6E4A2E; color: #FFF4DC; border-color: #6E4A2E; width: 100%; }
+.bouton:disabled { opacity: 0.45; }
+.note-surprise, .note-suite { margin: 0; font-size: 0.9rem; font-style: italic; color: var(--encre-douce); }
+.fiche { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.fiche-etiquette { margin: 4px 0 0; font-size: 0.72rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--encre-douce); }
+.fiche-titre { margin: 0; display: flex; align-items: center; gap: 10px; font-weight: normal; font-size: 1.3rem; min-width: 0; overflow-wrap: anywhere; }
+.fiche-titre .pastille-case { width: 22px; height: 22px; margin: 0; flex: none; }
+.fiche-anecdote { margin: 0; font-size: 1rem; line-height: 1.4; overflow-wrap: anywhere; hyphens: auto; }
+.fiche-mot { margin: 0; font-size: 1.05rem; font-style: italic; line-height: 1.4; }
+.rang-boutons { display: flex; gap: 8px; }
+.rang-boutons .bouton { flex: 1; padding: 0 10px; }
+@media (max-width: 359px) { .rang-boutons { flex-direction: column; } }
 .bouton-discret { min-height: 38px; font-size: 0.9rem; opacity: 0.85; }
 .bouton.actif {
   background: rgba(110, 74, 46, 0.88);
@@ -230,6 +334,7 @@ body.mode-composer #rangee-fleurs { display: none; }
 .json-boite textarea { width: 100%; height: 50vh; font: 12px/1.35 ui-monospace, Menlo, Consolas, monospace; }
 .json-boite button { margin-top: 10px; min-height: 44px; padding: 0 20px; font: inherit; border-radius: 999px; border: 1px solid #C9A275; background: #fff; }
 .bulle {
-  position: fixed; left: 50%; bottom: 90px; transform: translateX(-50%); z-index: 30;
-  background: rgba(40, 26, 14, 0.8); color: #FFF4DC; padding: 10px 16px; border-radius: 999px; font-size: 0.95rem;
+  position: fixed; left: 50%; bottom: 90px; transform: translateX(-50%); z-index: 30; box-sizing: border-box;
+  width: max-content; max-width: calc(100vw - 32px); text-align: center; line-height: 1.35; overflow-wrap: anywhere;
+  background: rgba(40, 26, 14, 0.85); color: #FFF4DC; padding: 10px 18px; border-radius: 18px; font-size: 0.95rem;
 }
