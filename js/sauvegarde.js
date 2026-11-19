@@ -5,6 +5,8 @@
 // Format (version 1) : « #c1=po2.da1s.sc2.. » : un créneau par jour, dans l'ordre, séparés par des points ;
 // créneau vide = pas de choix ; sinon code d'espèce (2 lettres) + indice de couleur (0 à 4) + « s » si c'est un élément
 // surprise. Les créneaux vides de la fin sont omis. Aucune donnée personnelle : seulement des espèces et des couleurs.
+// La marque « #c1= » reste dans l'adresse même sans aucun choix : le lien à offrir est donc « …/#c1= », et une page
+// ouverte sans cette marque ni copie locale est une première visite ou un lien perdu (écran de bienvenue adapté).
 
 const CODES = {
   jarre: 'ja', potiche: 'po', rond: 'ro',
@@ -61,7 +63,7 @@ function ecrireLocal(texte) {
 }
 
 function ecrireFragment(texte) {
-  const adresse = location.pathname + location.search + (texte ? `#${VERSION}=${texte}` : '');
+  const adresse = `${location.pathname}${location.search}#${VERSION}=${texte}`;
   history.replaceState(history.state, '', adresse);
 }
 
@@ -75,12 +77,20 @@ export function restaurer() {
     return { choix, source: 'lien' };
   }
   const local = lireLocal();
-  if (local) {
+  if (local !== null) {
     const choix = decoderChoix(local);
     ecrireFragment(encoderChoix(choix));
     return { choix, source: 'local' };
   }
+  ecrireFragment('');
   return { choix: {}, source: 'aucune' };
+}
+
+// Le lien à garder : l'adresse de la page et ses choix, sans les paramètres d'essai (?date=, ?debug=…).
+export function lienActuel() {
+  const h = location.hash.replace(/^#/, '');
+  const p = new URLSearchParams(h);
+  return `${location.origin}${location.pathname}#${VERSION}=${p.get(VERSION) ?? ''}`;
 }
 
 // À appeler après chaque changement de choix (y compris un élément surprise attribué).

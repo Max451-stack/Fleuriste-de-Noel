@@ -2,14 +2,15 @@
 // Cabinet de 6 colonnes sur 4 lignes (une ligne = un vase, six jours). Le tiroir du jour s'ouvre à l'arrivée ; les jours
 // passés restent ouverts (on peut rattraper ou changer un choix) ; les jours futurs sont fermés. Un jour passé sans
 // choix reçoit un élément surprise, remplaçable. Pas de compteur, pas de reproche : un choix se fait en un geste.
-// Les choix sont gardés en mémoire pour cette étape ; la sauvegarde (lien, étape 5) viendra s'y brancher via `etat`.
+// Étape 5 : les choix vivent dans le lien (js/sauvegarde.js). Étape 6 : « Copier mon lien » toujours à portée de doigt,
+// écran de bienvenue au premier lancement (ajout à l'écran d'accueil), mot du jour encodé dans js/days.js.
 
 import { JOURS as PLAN, NOMS_COULEURS, MESSAGE_SUITE_ARRIVE, ROLES } from './days.js';
 import { FLEURS, VASES_NOMS } from './flowers.js';
 import { PALETTES, VASES } from './palettes.js';
 import { optionsDuJour, elementsDuChoix, jourGlobal } from './composition.js';
 import { SILHOUETTES } from './vase.js';
-import { restaurer, sauver } from './sauvegarde.js';
+import { restaurer, sauver, lienActuel } from './sauvegarde.js';
 
 const LIGNES = ['I', 'II', 'III', 'IV'];
 const NOMS_LIGNES = { I: 'Rose poudré & lilas', II: 'Lilas vif & corail', III: 'Orange flamboyant', IV: 'Rouge & blanc de Noël' };
@@ -31,6 +32,17 @@ function jourDuJour(params) {
 const el = (id) => document.getElementById(id);
 // Typographie française : espaces insécables dans les guillemets et avant : ; ? ! (aucun signe seul en début de ligne).
 const typo = (t) => t.replace(/« /g, '« ').replace(/ »/g, ' »').replace(/ ([:;?!])/g, ' $1');
+// Mot du jour : encodé en base64 dans js/days.js (garde-fou contre les spoilers, pas une protection), décodé ici.
+function decoderMot(b64) {
+  try {
+    return new TextDecoder().decode(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)));
+  } catch (e) {
+    return null;
+  }
+}
+const ICONE_PARTAGE = '<svg class="icone" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3"/><path d="M8 7l4-4 4 4"/><path d="M6 11H5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-1"/></svg>';
+const CLE_BIENVENUE = 'fleuriste-de-noel.bienvenue';
+
 const creer = (tag, classe, texte) => {
   const e = document.createElement(tag);
   if (classe) e.className = classe;
@@ -127,6 +139,87 @@ export function demarrerApp(api) {
     setTimeout(() => b.remove(), 2400);
   }
 
+  // « Copier mon lien » : presse-papiers si la page est sûre (https, localhost) ; sinon (http sur le réseau local,
+  // vieux navigateur) le lien s'affiche, sélectionné, pour être copié à la main.
+  async function copierLien() {
+    const lien = lienActuel();
+    if (navigator.clipboard && window.isSecureContext) {
+      try {
+        await navigator.clipboard.writeText(lien);
+        bulle('Lien copié. Garde-le : ton bouquet est dedans.');
+        return;
+      } catch (e) {
+        // refusé : on montre le lien
+      }
+    }
+    const t = el('lien-texte');
+    t.value = lien;
+    el('lien-feuille').hidden = false;
+    t.focus({ preventScroll: true });
+    t.setSelectionRange(0, lien.length);
+    try {
+      document.execCommand('copy');
+    } catch (e) {
+      // sans importance : le lien est affiché
+    }
+  }
+  el('lien-fermer').addEventListener('click', () => { el('lien-feuille').hidden = true; });
+  for (const id of ['maison-lien', 'cabinet-lien', 'tiroir-lien', 'bienvenue-lien']) el(id).addEventListener('click', copierLien);
+
+  // Premier lancement : à quoi sert la page et comment la garder sur l'écran d'accueil. Une seule fois par appareil ;
+  // jamais quand la page est déjà ouverte depuis l'écran d'accueil.
+  function lireDrapeau() {
+    try {
+      return localStorage.getItem(CLE_BIENVENUE) === '1';
+    } catch (e) {
+      return false;
+    }
+  }
+  function poserDrapeau() {
+    try {
+      localStorage.setItem(CLE_BIENVENUE, '1');
+    } catch (e) {
+      // stockage bloqué : l'écran reviendra, sans gravité
+    }
+  }
+  function montrerBienvenue() {
+    const ua = navigator.userAgent;
+    const ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+    const android = /Android/.test(ua);
+    const lieu = accueilMaison ? 'une fenêtre de la maison s\u2019ouvre' : 'un tiroir du cabinet s\u2019ouvre';
+    el('bienvenue-texte').textContent = typo(`${aujourdhui === 0 ? 'À partir du 1er décembre, chaque jour' : 'Chaque jour de décembre'}, ${lieu} : tu y choisis une fleur, et quatre bouquets se composent jusqu’à Noël.`);
+    el('bienvenue-perdu').hidden = source !== 'aucune';
+    const etapes = el('bienvenue-etapes');
+    etapes.replaceChildren();
+    const etape = (html) => {
+      const li = creer('li');
+      li.innerHTML = html;
+      etapes.appendChild(li);
+    };
+    if (ios) {
+      etape(`Touche le bouton Partager ${ICONE_PARTAGE} de Safari.`);
+      etape('Choisis «&#8239;Sur l\u2019écran d\u2019accueil&#8239;», puis «&#8239;Ajouter&#8239;».');
+    } else if (android) {
+      etape('Touche le menu <b>⋮</b> en haut à droite de Chrome.');
+      etape('Choisis «&#8239;Ajouter à l\u2019écran d\u2019accueil&#8239;» (ou «&#8239;Installer&#8239;»).');
+    } else {
+      etape('Ajoute cette page à tes favoris.');
+      etape('Sur un téléphone, tu peux aussi la mettre sur l\u2019écran d\u2019accueil.');
+    }
+    el('bienvenue').hidden = false;
+    el('bienvenue').querySelector('.feuille-carte').focus({ preventScroll: true });
+  }
+  el('bienvenue-ok').addEventListener('click', () => {
+    poserDrapeau();
+    el('bienvenue').hidden = true;
+  });
+  const depuisEcranAccueil = window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone === true;
+  if (depuisEcranAccueil) poserDrapeau();
+
+  // Couleur de la barre du navigateur (Android) : nuit pour la maison, papier crème pour les scènes du jour.
+  const teinte = document.querySelector('meta[name="theme-color"]');
+  const teinterNavigateur = (hex) => teinte?.setAttribute('content', hex);
+
   function pastille(couleurHex, surprise = false) {
     const p = creer('span', 'pastille-case');
     p.style.background = couleurHex;
@@ -210,6 +303,7 @@ export function demarrerApp(api) {
   }
 
   function montrerCabinet() {
+    teinterNavigateur('#E3C597');
     vue = 'cabinet';
     jourOuvert = 0;
     api.afficherScene(false);
@@ -256,6 +350,7 @@ export function demarrerApp(api) {
   }
 
   async function montrerMaison() {
+    teinterNavigateur('#141C40');
     const depuis = jourOuvert;
     vue = 'maison';
     jourOuvert = 0;
@@ -285,6 +380,7 @@ export function demarrerApp(api) {
   function voirLigne(ligne) {
     // Toucher une ligne du cabinet (ou la vitrine de la maison) affiche son vase (lecture seule).
     vue = 'ligne';
+    teinterNavigateur('#E3C597');
     maison?.afficher(false);
     cabinet.hidden = true;
     tiroir.hidden = false;
@@ -309,6 +405,7 @@ export function demarrerApp(api) {
     if (jour > aujourdhui) return;
     vue = 'tiroir';
     jourOuvert = jour;
+    teinterNavigateur('#E3C597');
     const ligne = ligneDe(jour);
     maison?.afficher(false);
     cabinet.hidden = true;
@@ -404,7 +501,7 @@ export function demarrerApp(api) {
       fiche.appendChild(creer('p', 'fiche-etiquette', 'Le saviez-tu ?'));
       fiche.appendChild(creer('p', 'fiche-anecdote', typo(anecdote)));
     }
-    const message = PLAN[jour].message;
+    const message = PLAN[jour].message && PLAN[jour].lot <= lotPublie ? decoderMot(PLAN[jour].message) : null;
     if (message) {
       fiche.appendChild(creer('p', 'fiche-etiquette', 'Le mot du jour'));
       fiche.appendChild(creer('p', 'fiche-mot', typo(message)));
@@ -432,4 +529,7 @@ export function demarrerApp(api) {
   if (accueilMaison) montrerMaison();
   else if (aujourdhui >= 1 && aujourdhui <= 24) ouvrirTiroir(Math.min(aujourdhui, 24));
   else montrerCabinet();
+  // Essais : &bienvenue=1 la montre toujours, &bienvenue=0 jamais (captures).
+  const essaiBienvenue = params.get('bienvenue');
+  if (essaiBienvenue === '1' || (essaiBienvenue !== '0' && !lireDrapeau())) montrerBienvenue();
 }

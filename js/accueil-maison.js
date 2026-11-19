@@ -245,17 +245,20 @@ export function creerAccueilMaison(conteneur, { options = {}, calme = false, qua
   async function sceneFinale() {
     if (!maison.userData.vitrine?.finale) return;
     mode = 'finale';
+    conteneur.parentElement.classList.add('en-finale');
     await animerVers(vueVitrine(), DUREE_FINALE);
     boutonRetour.hidden = false;
   }
   async function sortirFinale() {
     boutonRetour.hidden = true;
+    conteneur.parentElement.classList.remove('en-finale');
     await animerVers({ pos: posRepos(), cible: CIBLE.clone() }, DUREE_FINALE * 0.6);
     mode = 'repos';
     derive = 0;
   }
   function revenirDe(jour) {
     boutonRetour.hidden = true;
+    conteneur.parentElement.classList.remove('en-finale');
     if (jour && maison.userData.cellules.find((k) => k.jour === jour)) {
       const v = vueFenetre(jour);
       camera.position.copy(v.pos);

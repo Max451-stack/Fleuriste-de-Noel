@@ -4,9 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
-<meta name="theme-color" content="#E3C597">
-<title>Le vase</title>
-<link rel="icon" href="data:,">
+<meta name="theme-color" content="#141C40">
+<meta name="apple-mobile-web-app-title" content="Fleuriste">
+<title>Le fleuriste de Noël</title>
+<link rel="icon" type="image/png" sizes="192x192" href="icone-192.png">
+<link rel="apple-touch-icon" href="icone-180.png">
 <link rel="stylesheet" href="css/style.css">
 <script type="importmap">
 {
@@ -61,6 +63,7 @@
     <p id="cabinet-sous-titre"></p>
   </header>
   <div id="cabinet-grille" class="cabinet-grille"></div>
+  <button id="cabinet-lien" class="bouton bouton-lien cabinet-lien" type="button"><svg class="icone" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1.2 1.2"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1.2-1.2"/></svg><span>Copier mon lien</span></button>
 </main>
 
 <section id="maison" class="maison-accueil" hidden>
@@ -71,14 +74,42 @@
     <h1>Le fleuriste de Noël</h1>
     <p id="maison-sous-titre"></p>
   </header>
+  <button id="maison-lien" class="bouton bouton-lien maison-lien" type="button"><svg class="icone" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1.2 1.2"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1.2-1.2"/></svg><span>Copier mon lien</span></button>
 </section>
 
 <section id="tiroir" class="tiroir" hidden>
   <div class="tiroir-haut">
     <button id="tiroir-retour" class="tiroir-retour" type="button" aria-label="Retour au cabinet">‹ Cabinet</button>
     <div id="tiroir-titre" class="tiroir-titre"></div>
+    <button id="tiroir-lien" class="tiroir-lien" type="button" aria-label="Copier mon lien" title="Copier mon lien"><svg class="icone" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1.2 1.2"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1.2-1.2"/></svg></button>
   </div>
   <div id="tiroir-panneau" class="tiroir-panneau"></div>
+</section>
+
+<!-- Premier lancement : à quoi sert la page, comment l'ajouter à l'écran d'accueil (texte choisi par js/app.js). -->
+<section id="bienvenue" class="feuille" hidden role="dialog" aria-modal="true" aria-labelledby="bienvenue-titre">
+  <div class="feuille-carte" tabindex="-1">
+    <h2 id="bienvenue-titre" class="feuille-titre">Bienvenue chez le fleuriste</h2>
+    <p id="bienvenue-texte" class="feuille-texte"></p>
+    <p id="bienvenue-perdu" class="feuille-note" hidden>Tu avais déjà commencé sur un autre téléphone&#8239;? Ouvre plutôt le lien que tu avais gardé&#8239;: ton bouquet est dedans.</p>
+    <p class="feuille-etiquette">Pour la retrouver chaque jour</p>
+    <ol id="bienvenue-etapes" class="feuille-etapes"></ol>
+    <p class="feuille-note">Ton bouquet est enregistré dans le lien de la page&#8239;: «&#8239;Copier mon lien&#8239;» permet de le garder ou de le rouvrir ailleurs.</p>
+    <div class="rang-boutons">
+      <button id="bienvenue-lien" class="bouton" type="button">Copier mon lien</button>
+      <button id="bienvenue-ok" class="bouton principal" type="button">C’est parti</button>
+    </div>
+  </div>
+</section>
+
+<!-- Copie impossible (page ouverte en http sur le réseau local, vieux navigateur) : le lien à copier à la main. -->
+<section id="lien-feuille" class="feuille" hidden role="dialog" aria-modal="true" aria-labelledby="lien-titre">
+  <div class="feuille-carte">
+    <h2 id="lien-titre" class="feuille-titre">Ton lien</h2>
+    <p class="feuille-texte">Appuie longuement sur le lien pour le copier, puis garde-le précieusement (dans tes notes, par exemple)&#8239;: ton bouquet est dedans.</p>
+    <textarea id="lien-texte" class="lien-texte" readonly rows="3" aria-label="Ton lien"></textarea>
+    <button id="lien-fermer" class="bouton principal" type="button">Fermer</button>
+  </div>
 </section>
 
 <div id="ips" class="ips" hidden></div>
