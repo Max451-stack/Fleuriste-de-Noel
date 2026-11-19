@@ -61,8 +61,8 @@ export function demarrerApp(api) {
   document.body.classList.add('app');
   const variante = params.get('cabinet');
   if (['a', 'b', 'c', 'd'].includes(variante)) cabinet.dataset.cabinet = variante;
-  // Accueil « maison du fleuriste » (?accueil=maison, à l'essai) ; le cabinet reste l'accueil par défaut.
-  const accueilMaison = params.get('accueil') === 'maison';
+  // Accueil : la maison du fleuriste (validée le 2026-11-19, M2 à M4) ; ?accueil=cabinet garde l'ancien cabinet.
+  const accueilMaison = params.get('accueil') !== 'cabinet';
   const nomAccueil = accueilMaison ? 'la maison' : 'le cabinet';
   let maison = null;
   let vue = 'cabinet';
@@ -264,6 +264,7 @@ export function demarrerApp(api) {
     cabinet.hidden = true;
     document.body.classList.remove('vue-tiroir');
     el('maison-sous-titre').textContent = aujourdhui === 0 ? 'Ouverture le 1er décembre' : `Décembre · jour ${aujourdhui}`;
+    el('maison').hidden = false; // le ciel de nuit et le titre s'affichent pendant que la maison se construit
     if (!maison) maison = await creerMaison();
     maison.majEtats(etatsMaison(), aujourdhui === 0);
     maison.afficher(true);
@@ -272,7 +273,7 @@ export function demarrerApp(api) {
     if (aujourdhui === 24 && depuis === 24 && choixDe(24)) await maison.sceneFinale();
   }
 
-  // Retour à l'accueil (cabinet par défaut, maison à l'essai).
+  // Retour à l'accueil (la maison, ou le cabinet avec ?accueil=cabinet).
   const montrerAccueil = () => (accueilMaison ? montrerMaison() : montrerCabinet());
 
   // ---------- Scène : bouquet d'une ligne ----------
