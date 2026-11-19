@@ -47,15 +47,15 @@ export const PLANTES = [
   { slot: 'ligne' }, // 0
   { slot: 'folle' }, // 1
   // 2 à 12 · Remplissage. (allium et craspedia sont des emplacements : l'espèce réelle dépend de la ligne.)
-  { espece: 'allium', incl: 15, az: 165, echelle: 0.7, decal: [-0.05, -0.06], hauteur: 1.75 },
-  { espece: 'allium', incl: 12, az: 20, echelle: 0.6, decal: [0.05, -0.07], hauteur: 1.7 },
-  { espece: 'craspedia', incl: 22, az: 118, echelle: 0.88, decal: [-0.02, 0.04], hauteur: 1.0 },
-  { espece: 'craspedia', incl: 12, az: 55, echelle: 0.8, decal: [0.03, 0.05], hauteur: 1.0 },
-  { espece: 'craspedia', incl: 30, az: 190, echelle: 0.75, decal: [-0.05, 0.01], hauteur: 0.9 },
-  { espece: 'grappe', incl: 28, az: 35, echelle: 0.82, decal: [0.04, 0.03], hauteur: 1.0 },
-  { espece: 'grappe', incl: 24, az: 145, echelle: 0.78, decal: [-0.04, 0.03], hauteur: 0.95 },
-  { espece: 'feuillage', incl: 34, az: 150, echelle: 0.74, decal: [-0.04, 0.05], hauteur: 0.9 },
-  { espece: 'feuillage', incl: 38, az: 28, echelle: 0.7, decal: [0.05, 0.05], hauteur: 0.85 },
+  { espece: 'allium', incl: 15, az: 195, echelle: 0.7, decal: [-0.05, -0.06], hauteur: 1.75 },
+  { espece: 'allium', incl: 12, az: 340, echelle: 0.6, decal: [0.05, -0.07], hauteur: 1.7 },
+  { espece: 'craspedia', incl: 24, az: 250, echelle: 0.88, decal: [-0.02, 0.04], hauteur: 1.0 },
+  { espece: 'craspedia', incl: 18, az: 300, echelle: 0.8, decal: [0.03, 0.05], hauteur: 1.0 },
+  { espece: 'craspedia', incl: 30, az: 205, echelle: 0.75, decal: [-0.05, 0.01], hauteur: 0.9 },
+  { espece: 'grappe', incl: 28, az: 330, echelle: 0.82, decal: [0.04, 0.03], hauteur: 1.0 },
+  { espece: 'grappe', incl: 24, az: 215, echelle: 0.78, decal: [-0.04, 0.03], hauteur: 0.95 },
+  { espece: 'feuillage', incl: 34, az: 172, echelle: 0.74, decal: [-0.04, 0.05], hauteur: 0.9 },
+  { espece: 'feuillage', incl: 38, az: 12, echelle: 0.7, decal: [0.05, 0.05], hauteur: 0.85 },
   { espece: 'feuillage', incl: 20, az: 85, echelle: 0.62, decal: [0.0, 0.07], hauteur: 0.7 },
   { espece: 'feuillage', incl: 26, az: 235, echelle: 0.8, decal: [-0.02, -0.07], hauteur: 1.05 },
 ];
@@ -106,7 +106,7 @@ function nuance(hex, fl, fs = 1) {
 // Tête d'une vedette, plus légère qu'en solo (pétales plus grossiers, moins de tubes), dans la couleur choisie.
 // Échelle du rayon et point d'attache de la tige (fraction du rayon sous le centre) selon l'espèce.
 const ECHELLE_TETE = { dahlia: 1, scabieuse: 1, anemone: 1, hellebore: 0.95, echinops: 0.72, gomphrena: 0.62, araignee: 1 };
-const ATTACHE = { dahlia: 0.76, araignee: 0.28, scabieuse: 0.12, anemone: 0.12, hellebore: 0.1, echinops: 0.85, gomphrena: 0.9 };
+const ATTACHE = { dahlia: 0.76, araignee: 0.28, scabieuse: 0.12, anemone: 0.12, hellebore: 0.1, echinops: 0.85, gomphrena: 0.75 };
 
 function tete(espece, R, n, hex, r, rng, decor) {
   const copie = { ...r, finessePetale: 4, finesseTube: true, detail: r.detailBouquet, profondeurBase: 0.92 }; // 0,92 : le fond des dahlias reste clair malgré moins de pétales
@@ -151,28 +151,33 @@ function construireElement(el, ctx) {
     triangles += t.userData.triangles || 0;
     if (t.userData.materiaux) materiauxPetales.push(...t.userData.materiaux);
 
-    // Tige : du fond du col jusqu'à l'attache sous la tête, avec une légère courbure.
+    // Tige : du fond du col jusqu'à l'attache sous la tête, en S, avec des nœuds ; elle est recalculée quand la tête
+    // se déplace pour ne pas chevaucher sa voisine (voir `majVedette`). Des feuilles s'attachent le long de la tige.
     const Re = v.R * (ECHELLE_TETE[el.espece] ?? 1);
-    const attache = centre.clone().addScaledVector(axe, -Re * (ATTACHE[el.espece] ?? 0.5));
-    const pied = new THREE.Vector3(centre.x * 0.14, -0.3, centre.z * 0.14);
-    const col = new THREE.Vector3(centre.x * 0.22, 0.02, centre.z * 0.22);
-    const mi = col.clone().lerp(attache, 0.55).add(new THREE.Vector3(g.entre(-0.02, 0.02), 0, g.entre(-0.02, 0.02)));
-    const courbe = new THREE.CatmullRomCurve3([pied, col, mi, attache]);
-    groupe.add(new THREE.Mesh(tubeEffile(courbe, 0.016, 0.011, 24, 6), matTige));
-    triangles += 24 * 6 * 2;
-
-    // Une feuille sur la première tête de chaque grappe, juste au-dessus du col.
-    if (el.index % 3 === 0) {
-      const dir = new THREE.Vector3(radial.x + g.entre(-0.3, 0.3), 0.7, radial.z + 0.3).normalize();
-      const L = 0.2 + 0.08 * g();
-      const m = new THREE.Mesh(geometrieFeuille(L, L * 0.27, 0.3, 0.35), matFeuille);
-      m.position.copy(courbe.getPointAt(0.55));
-      m.quaternion.copy(versDirection(dir));
-      m.rotateY(g.entre(-0.5, 0.5));
+    const base = {
+      centre,
+      axe,
+      Re,
+      att: ATTACHE[el.espece] ?? 0.5,
+      rayon: Re * 0.92,
+      pied: new THREE.Vector3(centre.x * 0.14, -0.3, centre.z * 0.14),
+      col: new THREE.Vector3(centre.x * 0.2, 0.02, centre.z * 0.2),
+      bow: new THREE.Vector3(g.entre(-0.035, 0.035), 0, g.entre(-0.035, 0.035)),
+    };
+    const tige = new THREE.Mesh(tubeEffile(courbeTige(base, new THREE.Vector3()), 0.021, 0.012, 22, 6, 3), matTige);
+    groupe.add(tige);
+    triangles += 22 * 6 * 2;
+    const feuilles = [];
+    const nbF = el.index % 3 === 0 ? 2 : 1;
+    for (let k = 0; k < nbF; k++) {
+      const L = 0.15 + 0.1 * g();
+      const m = new THREE.Mesh(geometrieFeuille(L, L * 0.3, 0.3, 0.4, 8, 4), matFeuille);
+      const cote = (el.index + k) % 2 ? 1 : -1;
+      feuilles.push({ mesh: m, u: 0.34 + 0.2 * k + g.entre(-0.03, 0.03), dir: new THREE.Vector3(cote * 0.8 + radial.x * 0.3, 0.6, g.entre(0.1, 0.5)).normalize(), tourne: g.entre(-0.5, 0.5) });
       groupe.add(m);
-      triangles += 80;
+      triangles += 130;
     }
-    return { groupe, triangles, materiauxPetales, pivot: null, plante: null };
+    return { groupe, triangles, materiauxPetales, pivot: null, plante: null, vedette: { tete: t, tige, base, feuilles, dernier: null } };
   }
 
   const modele = PLANTES[el.index];
@@ -183,7 +188,7 @@ function construireElement(el, ctx) {
   if (modele.slot) {
     p = PLACEMENT[espece];
     options = { ...options, hauteur: p.hauteur, ...(p.opts || {}) };
-    if (el.couleur && espece !== 'branche') options.couleur = el.couleur;
+    if (el.couleur) options.couleur = el.couleur;
   } else {
     espece = especeRemplissage(modele.espece, r.ligne);
     options = { ...options, hauteur: modele.hauteur };
@@ -213,6 +218,67 @@ function sortieDouce(s) {
   return 1 - Math.pow(1 - s, 3);
 }
 
+// Courbe de la tige d'une vedette dont la tête est décalée de `off` : du fond du col à l'attache, en S.
+function courbeTige(base, off) {
+  const centre = base.centre.clone().add(off);
+  const attache = centre.clone().addScaledVector(base.axe, -base.Re * base.att);
+  const mi = base.col.clone().lerp(attache, 0.5).add(base.bow);
+  const mi2 = base.col.clone().lerp(attache, 0.82).addScaledVector(base.bow, -0.55);
+  return new THREE.CatmullRomCurve3([base.pied, base.col, mi, mi2, attache]);
+}
+
+// Met à jour une vedette : position de la tête, tige recalculée, feuilles replacées sur la tige.
+function majVedette(p, off) {
+  const v = p.vedette;
+  const d = v.dernier;
+  if (d && Math.abs(d.x - off.x) + Math.abs(d.y - off.y) + Math.abs(d.z - off.z) < 0.0008) return;
+  v.dernier = off.clone();
+  v.tete.position.copy(v.base.centre).add(off);
+  const courbe = courbeTige(v.base, off);
+  v.tige.geometry.dispose();
+  v.tige.geometry = tubeEffile(courbe, 0.021, 0.012, 22, 6, 3);
+  for (const f of v.feuilles) {
+    f.mesh.position.copy(courbe.getPointAt(f.u));
+    f.mesh.quaternion.copy(versDirection(f.dir));
+    f.mesh.rotateY(f.tourne);
+  }
+}
+
+// Éloigne les têtes qui se chevaucheraient : distance minimale entre centres = 0,92 x (r1 + r2), la plus petite tête
+// cédant le plus. Les têtes restent au-dessus du col et dans un volume raisonnable.
+function separer(items) {
+  for (let tour = 0; tour < 10; tour++) {
+    let bouge = false;
+    for (let i = 0; i < items.length; i++) {
+      for (let j = i + 1; j < items.length; j++) {
+        const a = items[i];
+        const b = items[j];
+        const d = a.pos.clone().sub(b.pos);
+        let len = d.length();
+        const min = (a.r + b.r) * 0.92;
+        if (len >= min) continue;
+        if (len < 1e-4) {
+          d.set(0.03 * (i - j), 0.02, 0.01);
+          len = d.length();
+        }
+        const n = d.multiplyScalar(1 / len);
+        const pen = min - len;
+        const wa = 1 / (a.r * a.r);
+        const wb = 1 / (b.r * b.r);
+        a.pos.addScaledVector(n, (pen * wa) / (wa + wb));
+        b.pos.addScaledVector(n, -(pen * wb) / (wa + wb));
+        bouge = true;
+      }
+    }
+    for (const it of items) {
+      it.pos.y = Math.max(it.pos.y, 0.24);
+      it.pos.x = THREE.MathUtils.clamp(it.pos.x, -0.9, 0.9);
+      it.pos.z = THREE.MathUtils.clamp(it.pos.z, -0.45, 0.5);
+    }
+    if (!bouge) break;
+  }
+}
+
 export function construireBouquet(r, rng, decor, vase, elements = [], max = NB_ELEMENTS) {
   const bouquet = new THREE.Group();
   const matTige = materiauPeint('#4E6E36', decor.tige, 0, true);
@@ -226,24 +292,26 @@ export function construireBouquet(r, rng, decor, vase, elements = [], max = NB_E
   masse.position.set(0, 0.62, 0);
   bouquet.add(masse);
 
-  const presents = []; // { el, groupe, pivot, plante, courant: {dx, dy, k}, arrivee }
+  const presents = []; // { el, groupe, pivot, plante, vedette, courant: {dx, dy, dz, k}, cible, arrivee }
   const donnees = { materiauxPetales: [], triangles: 0, masse, rayonMasse: 0.16, rayonCibleMasse: 0.16, rayonCol, graine, nombre: 0 };
   bouquet.userData = donnees;
 
-  // Cibles actuelles selon l'ensemble des éléments présents.
-  const cibles = () => {
-    const grappes = new Set(presents.filter((p) => p.el.kind === 'vedette').map((p) => Math.floor(p.el.index / 3)));
+  // Calcule la cible de chacun selon l'ensemble des éléments présents : les grappes se resserrent quand elles sont
+  // peu nombreuses, les têtes s'écartent pour ne pas se chevaucher, les tiges des plantes s'ouvrent avec le remplissage.
+  const calculerCibles = () => {
+    const vedettes = presents.filter((p) => p.vedette);
+    const grappes = new Set(vedettes.map((p) => Math.floor(p.el.index / 3)));
     const part = grappes.size / 3;
-    const progression = Math.min(1, presents.length / max);
-    return { grappes, part, k: 0.55 + 0.45 * progression };
-  };
-  const cibleDe = (p, c) => {
-    if (p.el.kind === 'vedette') {
+    const k = 0.55 + 0.45 * Math.min(1, presents.length / max);
+    const items = vedettes.map((p) => {
       const g = Math.floor(p.el.index / 3);
       const [bx, by] = CENTRES_GRAPPES[g];
-      return { dx: (1 - c.part) * (CENTRE_SEUL[0] - bx), dy: (1 - c.part) * (CENTRE_SEUL[1] - by), k: 1 };
-    }
-    return { dx: 0, dy: 0, k: c.k };
+      const centre = p.vedette.base.centre;
+      return { p, pos: centre.clone().add(new THREE.Vector3((1 - part) * (CENTRE_SEUL[0] - bx), (1 - part) * (CENTRE_SEUL[1] - by), 0)), r: p.vedette.base.rayon };
+    });
+    separer(items);
+    for (const it of items) it.p.cible = { dx: it.pos.x - it.p.vedette.base.centre.x, dy: it.pos.y - it.p.vedette.base.centre.y, dz: it.pos.z - it.p.vedette.base.centre.z, k: 1 };
+    for (const p of presents) if (!p.vedette) p.cible = { dx: 0, dy: 0, dz: 0, k };
   };
   const poserPivot = (p, k) => {
     if (!p.pivot) return;
@@ -256,10 +324,11 @@ export function construireBouquet(r, rng, decor, vase, elements = [], max = NB_E
     p.pivot.position.set(q.decal[0], -0.2 * q.echelle * Math.cos(th), q.decal[1]);
   };
   const appliquer = (p, arriveeOff) => {
-    const { dx, dy, k } = p.courant;
-    p.groupe.position.set(dx + ENTREE.x * arriveeOff, dy + ENTREE.y * arriveeOff, ENTREE.z * arriveeOff);
+    const { dx, dy, dz, k } = p.courant;
+    p.groupe.position.set(ENTREE.x * arriveeOff, ENTREE.y * arriveeOff, ENTREE.z * arriveeOff);
     p.groupe.rotation.z = (p.el.index % 2 ? 0.3 : -0.3) * arriveeOff;
-    poserPivot(p, k);
+    if (p.vedette) majVedette(p, new THREE.Vector3(dx, dy, dz));
+    else poserPivot(p, k);
   };
 
   // Ajoute un élément. Avec `anime`, il arrive au-dessus du col et se pose à sa place en moins d'une seconde
@@ -269,34 +338,36 @@ export function construireBouquet(r, rng, decor, vase, elements = [], max = NB_E
     bouquet.add(e.groupe);
     donnees.materiauxPetales.push(...e.materiauxPetales);
     donnees.triangles += e.triangles;
-    const p = { el, groupe: e.groupe, pivot: e.pivot, plante: e.plante, courant: { dx: 0, dy: 0, k: 1 }, arrivee: null };
+    const p = { el, groupe: e.groupe, pivot: e.pivot, plante: e.plante, vedette: e.vedette || null, courant: { dx: 0, dy: 0, dz: 0, k: 1 }, cible: null, arrivee: null };
     presents.push(p);
     donnees.nombre = presents.length;
     donnees.rayonCibleMasse = 0.16 + 0.46 * Math.min(1, presents.length / max);
     // Les cibles changent pour tout le monde ; le nouvel élément démarre directement sur sa cible.
-    p.courant = cibleDe(p, cibles());
+    calculerCibles();
+    p.courant = { ...p.cible };
     if (anime) {
       p.arrivee = { debut: null, retard };
       p.groupe.visible = false;
     } else {
       donnees.rayonMasse = donnees.rayonCibleMasse;
       // Chargement sans animation : tout le monde est déjà sur sa cible.
-      const c = cibles();
-      for (const q of presents) q.courant = cibleDe(q, c);
+      for (const q of presents) q.courant = { ...q.cible };
     }
     appliquer(p, anime ? 1 : 0);
+    if (!anime) for (const q of presents) appliquer(q, 0);
     return e;
   };
 
   // À appeler à chaque image (temps et pas en secondes) : lisse les dispositions, fait arriver les nouveaux éléments.
   donnees.animer = (t, dt) => {
-    const c = cibles();
+    calculerCibles();
     const a = 1 - Math.exp(-dt / TAU);
     for (const p of presents) {
-      const cible = cibleDe(p, c);
-      p.courant.dx += (cible.dx - p.courant.dx) * a;
-      p.courant.dy += (cible.dy - p.courant.dy) * a;
-      p.courant.k += (cible.k - p.courant.k) * a;
+      const c = p.cible;
+      p.courant.dx += (c.dx - p.courant.dx) * a;
+      p.courant.dy += (c.dy - p.courant.dy) * a;
+      p.courant.dz += (c.dz - p.courant.dz) * a;
+      p.courant.k += (c.k - p.courant.k) * a;
       let off = 0;
       if (p.arrivee) {
         if (p.arrivee.debut === null) p.arrivee.debut = t;

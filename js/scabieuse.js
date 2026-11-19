@@ -116,8 +116,18 @@ export function construireTeteScabieuse(r, rng, c) {
   return groupe;
 }
 
-export function construireScabieuse(r, rng, decor) {
-  const c = couleursEspece(r.ligne, 'scabieuse');
+
+// Teinte voisine d'une couleur : éclaircie ou assombrie (fl), plus ou moins saturée (fs).
+function nuance(hex, fl, fs = 1) {
+  const c = new THREE.Color(hex);
+  const h = {};
+  c.getHSL(h);
+  return new THREE.Color().setHSL(h.h, Math.min(1, h.s * fs), Math.min(0.96, h.l * fl)).getStyle();
+}
+
+export function construireScabieuse(r, rng, decor, opts = {}) {
+  let c = couleursEspece(r.ligne, 'scabieuse');
+  if (opts.couleur) c = { petale: opts.couleur, dome: nuance(opts.couleur, 1.35, 0.6), pin: nuance(opts.couleur, 0.82, 1.2) };
   const plante = new THREE.Group();
   const R = r.tailleScabieuse;
   const hauteur = 1.5;

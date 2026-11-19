@@ -40,7 +40,8 @@ function rameau(courbe, rng, o) {
 }
 
 export function construireBranche(r, rng, decor, opts = {}) {
-  const c = couleursEspece(r.ligne, 'branche');
+  const c = { ...couleursEspece(r.ligne, 'branche') };
+  if (opts.couleur) c.bourgeon = opts.couleur;
   const plante = new THREE.Group();
   const H = opts.hauteur ?? r.hauteurBranche;
   const dx = rng.entre(-0.04, 0.04);

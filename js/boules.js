@@ -183,7 +183,8 @@ function geometrieBoulesGomphrena(rng, positions, tailles, t, detail) {
   return fusionner(pieces);
 }
 
-// Tête de gomphrena : un petit bouquet de 4 boules (tailles variées) sur de courtes tiges, autour de l'origine.
+// Tête de gomphrena : un petit bouquet de 4 boules (tailles variées) sur de courts pédoncules qui se rejoignent
+// en un nœud vert, sous la tête, à (0, -0,75 R, 0) : c'est là que la tige doit arriver (`userData.noeud`).
 export function construireTeteGomphrena(r, rng, c, R) {
   const groupe = new THREE.Group();
   const t = teintes(c.fleur);
@@ -194,14 +195,21 @@ export function construireTeteGomphrena(r, rng, c, R) {
   const mat = materiauBaies(0.25, false);
   mat.side = THREE.DoubleSide;
   groupe.add(new THREE.Mesh(geo, mat));
-  // Petits pédoncules vers le bas, qui se rejoignent sous la tête.
+  const noeud = new THREE.Vector3(0, -R * 0.75, 0);
   const pieds = [];
   for (const p of positions) {
-    const c2 = new THREE.CatmullRomCurve3([new THREE.Vector3(0, -R * 0.75, 0), p.clone().multiplyScalar(0.6).add(new THREE.Vector3(0, -R * 0.35, 0)), p.clone().add(new THREE.Vector3(0, -p.length() * 0.2, 0))]);
-    pieds.push(tubeEffile(c2, 0.006, 0.0045, 8, 4));
+    const c2 = new THREE.CatmullRomCurve3([noeud, p.clone().multiplyScalar(0.6).add(new THREE.Vector3(0, -R * 0.3, 0)), p.clone().add(new THREE.Vector3(0, -p.length() * 0.15, 0))]);
+    pieds.push(tubeEffile(c2, R * 0.07, R * 0.05, 8, 4));
   }
   groupe.add(new THREE.Mesh(fusionner(pieds), materiauPeint('#4E6E36', '#6E8F4E', 0, false)));
-  groupe.userData.triangles = geo.index.count / 3 + 4 * 8 * 8;
+  // Nœud vert (calice) : cache l'extrémité de la tige et l'attache des pédoncules.
+  const vert = new THREE.Color('#5A7C3E');
+  const calice = new THREE.Mesh(new THREE.SphereGeometry(R * 0.11, 10, 8), materiauPeint(vert, vert, 2, false));
+  calice.position.copy(noeud);
+  calice.scale.set(1, 0.85, 1);
+  groupe.add(calice);
+  groupe.userData.noeud = noeud.clone();
+  groupe.userData.triangles = geo.index.count / 3 + 4 * 8 * 8 + 160;
   return groupe;
 }
 
@@ -216,35 +224,46 @@ export function construireGomphrena(r, rng, decor, opts = {}) {
     new THREE.Vector3(rng.entre(-0.03, 0.03), H * 0.7, rng.entre(-0.02, 0.02)),
     new THREE.Vector3(rng.entre(-0.03, 0.03), H, 0),
   ]);
-  plante.add(new THREE.Mesh(tubeEffile(courbe, 0.013, 0.008, 40, 6), materiauPeint('#4E6E36', decor.tige, 0, true)));
+  const matTige = materiauPeint('#4E6E36', decor.tige, 0, true);
+  plante.add(new THREE.Mesh(tubeEffile(courbe, 0.014, 0.009, 40, 6, 3), matTige));
   // Feuilles par paires opposées, lancéolées.
   const matF = materiauPeint(decor.feuilleSombre, decor.feuille, 1, true);
-  for (const f of [{ t: 0.18, L: 0.3, W: 0.045 }, { t: 0.36, L: 0.24, W: 0.04 }]) {
+  const paire = (P, L, W, lever = 0.65) => {
     for (const cote of [1, -1]) {
-      const p = courbe.getPointAt(f.t);
-      const dir = new THREE.Vector3(cote, 0.65, rng.entre(-0.3, 0.3)).normalize();
-      const m = new THREE.Mesh(geometrieFeuille(f.L, f.W, 0.3, 0.3), matF);
-      m.position.copy(p);
+      const dir = new THREE.Vector3(cote, lever, rng.entre(-0.3, 0.3)).normalize();
+      const m = new THREE.Mesh(geometrieFeuille(L, W, 0.3, 0.3, 8, 4), matF);
+      m.position.copy(P);
       m.quaternion.setFromUnitVectors(HAUT, dir);
       plante.add(m);
     }
-  }
-  // Trois têtes sur des fourches : une au sommet, deux plus bas de chaque côté.
+  };
+  for (const f of [{ t: 0.18, L: 0.3, W: 0.045 }, { t: 0.36, L: 0.24, W: 0.04 }]) paire(courbe.getPointAt(f.t), f.L, f.W);
+
+  // Trois têtes : une au sommet, deux sur des fourches de chaque côté. Chaque tige arrive exactement au nœud
+  // sous la tête ; à chaque fourche, une petite paire de bractées cache la jonction.
   const tetes = [];
   const defs = [
-    { depart: 1, decal: new THREE.Vector3(0, 0.02, 0), echelle: 1 },
+    { depart: 1, decal: new THREE.Vector3(0, 0, 0), echelle: 1 },
     { depart: 0.72, decal: new THREE.Vector3(-0.2, 0.14, 0.05), echelle: 0.82 },
     { depart: 0.58, decal: new THREE.Vector3(0.2, 0.2, -0.04), echelle: 0.75 },
   ];
   for (const d of defs) {
-    const P = courbe.getPointAt(d.depart);
-    const bout = P.clone().add(d.decal).add(new THREE.Vector3(0, R * 0.9 * d.echelle, 0));
+    const N = courbe.getPointAt(d.depart);
+    const Rh = R * d.echelle;
+    const E = N.clone().add(d.decal);
     if (d.depart < 1) {
-      const brin = new THREE.CatmullRomCurve3([P, P.clone().lerp(bout, 0.5).add(new THREE.Vector3(0, 0.03, 0)), bout.clone().add(new THREE.Vector3(0, -R * 0.75 * d.echelle, 0))]);
-      plante.add(new THREE.Mesh(tubeEffile(brin, 0.006, 0.0045, 14, 4), materiauPeint('#4E6E36', decor.tige, 0, false)));
+      // La fourche part de l'intérieur de la tige (pas d'extrémité visible), monte en arc jusqu'au nœud de la tête.
+      const horiz = new THREE.Vector3(d.decal.x, 0, d.decal.z).normalize();
+      const depart = N.clone().addScaledVector(horiz, -0.012);
+      const mi = N.clone().addScaledVector(d.decal, 0.5).add(new THREE.Vector3(0, -0.015, 0));
+      const brin = new THREE.CatmullRomCurve3([depart, N.clone().addScaledVector(horiz, 0.02), mi, E]);
+      plante.add(new THREE.Mesh(tubeEffile(brin, 0.0085, 0.0055, 16, 5), matTige));
+      paire(N.clone().addScaledVector(horiz, 0.015), 0.07, 0.018, 0.5);
+    } else {
+      paire(N.clone().add(new THREE.Vector3(0, -0.02, 0)), 0.08, 0.02, 0.45);
     }
-    const t = construireTeteGomphrena(r, rng, c, R * d.echelle);
-    t.position.copy(bout);
+    const t = construireTeteGomphrena(r, rng, c, Rh);
+    t.position.copy(E).sub(t.userData.noeud);
     plante.add(t);
     tetes.push(t);
   }

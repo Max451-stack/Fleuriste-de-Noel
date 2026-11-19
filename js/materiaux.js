@@ -23,6 +23,7 @@ export const U = {
   uOmbres: { value: Array.from({ length: MAX_OMBRES }, () => new THREE.Vector4(0, -10, 0, 0)) },
   uContact: { value: new THREE.Vector4(0, 0, 0, 0) }, // xyz pied de tige, w rayon de l'ombre de contact
   uBalance: { value: 1.0 },
+  uDetailPetale: { value: 1.0 }, // nervures, bord ondulé, pli central, teinte propre à chaque pétale
 };
 
 const GLSL_COMMUN = /* glsl */ `
@@ -41,6 +42,7 @@ uniform float uOmbre;
 uniform float uOmbreDouceur;
 uniform vec4 uOmbres[${MAX_OMBRES}];
 uniform vec4 uContact;
+uniform float uDetailPetale;
 
 float hash13(vec3 p) {
   p = fract(p * 0.1031);
@@ -123,6 +125,7 @@ uniform float uLongueur;
 uniform float uLargeur;
 uniform float uCourbure;
 uniform float uIncurvation;
+uniform float uDetailPetale;
 varying vec2 vUV;
 varying vec3 vN;
 varying vec3 vW;
@@ -142,6 +145,10 @@ vec3 petale(float u, float v) {
   float bout = 1.0 - 0.3 * v * v - 0.08 * v * v * v * v;
   vec3 p = vec3(rho * sin(th), u * L * bout, rho * (1.0 - cos(th)));
   p.z += b * u * u * L * 0.5;    // le bout se replie légèrement vers le creux
+  // Bord ondulé, avec sa propre phase par pétale : le pourtour n'est jamais parfaitement lisse.
+  float bordAmp = smoothstep(0.4, 1.0, abs(v)) * smoothstep(0.25, 1.0, u);
+  p.z += uDetailPetale * aForme.y * 0.1 * bordAmp * sin(u * 7.0 + aDivers.y * 31.0 + v * 2.2);
+  p.x *= 1.0 + uDetailPetale * 0.06 * sin(u * 5.0 + aDivers.y * 17.0);
   return p;
 }
 
@@ -201,6 +208,16 @@ void main() {
   float trait = bruit(vec3(u * 3.0, vUV.y * 7.0, vDiv.y * 31.0));
   float grain = fbm(vW * 70.0);
   alb *= 1.0 + uGrain * ((trait - 0.5) * 0.32 + (grain - 0.5) * 0.28);
+
+  // Détails de pétale (désactivables avec uDetailPetale = 0).
+  float conv = vUV.y / (0.3 + 0.7 * u);                          // les nervures convergent vers la base
+  float nervure = smoothstep(0.86, 1.0, abs(cos(conv * 13.0 + vDiv.y * 5.0)));
+  float milieu = 1.0 - smoothstep(0.0, 0.14, av);                 // pli central
+  float lisiere = smoothstep(0.55, 0.9, av) * (1.0 - smoothstep(0.92, 1.0, av)); // ombre du bord sur le voisin
+  float dNerv = smoothstep(0.06, 0.4, u) * (1.0 - smoothstep(0.88, 1.0, u));
+  alb *= 1.0 - uDetailPetale * (0.12 * nervure * dNerv + 0.1 * milieu * (1.0 - u) + 0.13 * lisiere);
+  alb *= 1.0 + uDetailPetale * (vDiv.y - 0.5) * vec3(0.1, -0.05, 0.07); // chaque pétale a sa petite dérive de teinte
+  alb += uDetailPetale * 0.035 * nervure * dNerv * pointe;      // nervures un peu plus claires vers la pointe
 
   float ao = vDiv.x * mix(0.42, 1.0, smoothstep(0.0, 0.75, u));
   if (dedans) ao *= mix(0.72, 1.0, smoothstep(0.25, 1.0, av * 0.55 + u * 0.6));

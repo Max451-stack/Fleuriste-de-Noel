@@ -7,6 +7,8 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { U, MAX_OMBRES, materiauPoussieres, materiauEtincelles } from './materiaux.js';
 import { ESPECES, ORDRE } from './fleurs.js';
+import { GROUPES, estNaturelle } from './catalogue.js';
+import { NOMS_COULEURS } from './days.js';
 import { construireBouquet } from './bouquet.js';
 import { DERNIER_JOUR, optionsDuJour, titreDuJour, elementsDuChoix, elementsJusquA } from './composition.js';
 import { construireIlot } from './ilot.js';
@@ -19,8 +21,10 @@ const params = new URLSearchParams(location.search);
 const DEBUG = params.has('debug');
 const AFFICHER_IPS = DEBUG || params.has('ips');
 // ?fleur=dahlia|araignee|… : une fleur seule sur l'îlot (banc d'essai) ; sans ce paramètre, le vase.
-const FLEUR = ESPECES[params.get('fleur')] ? params.get('fleur') : params.has('dahlia') ? 'dahlia' : null;
+let FLEUR = ESPECES[params.get('fleur')] ? params.get('fleur') : params.has('dahlia') ? 'dahlia' : null;
 const AVEC_FLEUR = !!FLEUR;
+// Couleur choisie dans la vue d'une fleur : indice dans la palette de la ligne (null = couleur habituelle de l'espèce).
+let indiceCouleur = params.has('couleur') ? Number(params.get('couleur')) : null;
 // Par défaut, le vase porte son bouquet ; ?bouquet=0 montre le vase seul.
 const AVEC_BOUQUET = !AVEC_FLEUR && params.get('bouquet') !== '0';
 // ?compose=1 : on compose le bouquet jour après jour (le nouvel élément se pose, les autres se décalent) ; ?jour=N : vase arrêté au jour N.
@@ -144,7 +148,9 @@ export function reconstruire() {
   ilot = construireIlot(r, graineIlot, DECOR, couleursPetalesSol());
   scene.add(ilot);
   if (AVEC_FLEUR) {
-    plante = ESPECES[FLEUR].construire(r, creerAleatoireLocal(r.graine), DECOR);
+    const hex = indiceCouleur != null ? PALETTES[r.ligne].couleurs[indiceCouleur] : undefined;
+    if (hex && FLEUR === 'dahlia') Object.assign(r, { couleurExterieur: hex, couleurCoeur: teinteProche(hex, 1.25, 0.8), couleurPointe: teinteProche(hex, 1.3, 0.55) });
+    plante = ESPECES[FLEUR].construire(r, creerAleatoireLocal(r.graine), DECOR, { couleur: hex });
     plante.position.set(0.1, ilot.userData.hauteurDessus(0.1, 0.05), 0.05);
     scene.add(plante);
   } else {
@@ -218,6 +224,7 @@ export function appliquerReglages() {
   U.uContreJour.value = r.contreJour;
   U.uTransparence.value = r.transparence;
   U.uGrain.value = r.grainPinceau;
+  U.uDetailPetale.value = r.detailPetale;
   U.uOmbre.value = r.ombres ? r.ombreForce : 0;
   U.uOmbreDouceur.value = r.ombreDouceur;
   U.uBalance.value = r.balancement ? 1 : 0;
@@ -411,13 +418,127 @@ function allerA(fleur) {
   location.search = p.toString();
 }
 const autreMotif = document.getElementById('autre-motif');
+
+// ---------- Vue d'une fleur : liste d'espèces défilante, choix de la ligne et de la couleur ----------
+
+function teinteProche(hex, fl, fs) {
+  const c = new THREE.Color(hex);
+  const h = {};
+  c.getHSL(h);
+  return new THREE.Color().setHSL(h.h, Math.min(1, h.s * fs), Math.min(0.96, h.l * fl)).getStyle();
+}
+const majuscule = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+
+function majTitre() {
+  document.querySelector('.titre h1').textContent = AVEC_FLEUR ? majuscule(ESPECES[FLEUR].nom) : COMPOSE ? 'Ton bouquet' : JOUR_FIXE ? `Le bouquet · jour ${JOUR_FIXE}` : AVEC_BOUQUET ? 'Le bouquet' : 'Le vase';
+}
+
+function majAdresse() {
+  const p = new URLSearchParams(location.search);
+  p.delete('dahlia');
+  p.set('fleur', FLEUR);
+  p.set('ligne', r.ligne);
+  if (indiceCouleur != null) p.set('couleur', String(indiceCouleur));
+  else p.delete('couleur');
+  history.replaceState(null, '', '?' + p.toString());
+}
+
+function majSelecteur() {
+  document.querySelectorAll('#liste-fleurs .puce').forEach((b) => b.classList.toggle('actif', b.dataset.espece === FLEUR));
+  document.querySelectorAll('#liste-fleurs .ligne-puce').forEach((b) => b.classList.toggle('actif', b.dataset.ligne === r.ligne));
+  const zone = document.getElementById('choix-couleur');
+  zone.replaceChildren();
+  const defaut = document.createElement('button');
+  defaut.type = 'button';
+  defaut.className = 'pastille-couleur defaut' + (indiceCouleur == null ? ' actif' : '');
+  defaut.textContent = '↺';
+  defaut.title = 'Couleur habituelle';
+  defaut.addEventListener('click', () => choisirCouleur(null));
+  zone.appendChild(defaut);
+  PALETTES[r.ligne].couleurs.forEach((hex, i) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'pastille-couleur' + (estNaturelle(FLEUR, r.ligne, i) ? ' naturelle' : '') + (indiceCouleur === i ? ' actif' : '');
+    b.style.background = hex;
+    b.title = NOMS_COULEURS[r.ligne][i];
+    b.setAttribute('aria-label', NOMS_COULEURS[r.ligne][i]);
+    b.addEventListener('click', () => choisirCouleur(i));
+    zone.appendChild(b);
+  });
+}
+
+function choisirFleur(nom) {
+  if (!ESPECES[nom] || nom === FLEUR) return;
+  FLEUR = nom;
+  reconstruire();
+  majTitre();
+  majSelecteur();
+  majAdresse();
+  document.querySelector(`#liste-fleurs [data-espece="${nom}"]`)?.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
+}
+
+function choisirCouleur(i) {
+  indiceCouleur = i;
+  if (i == null && FLEUR === 'dahlia') {
+    const d = DAHLIA[r.ligne];
+    Object.assign(r, { couleurExterieur: d.exterieur, couleurCoeur: d.coeur, couleurPointe: d.pointe });
+  }
+  reconstruire();
+  majSelecteur();
+  majAdresse();
+}
+
+function choisirLigne(l) {
+  r.ligne = l;
+  const d = DAHLIA[l];
+  Object.assign(r, { couleurExterieur: d.exterieur, couleurCoeur: d.coeur, couleurPointe: d.pointe }, couleursVase(l, r.vase));
+  reconstruire();
+  majSelecteur();
+  majAdresse();
+}
+
+function construireSelecteur() {
+  const liste = document.getElementById('liste-fleurs');
+  // Les quatre lignes du cabinet (palettes) en tête de liste.
+  const titreLigne = document.createElement('span');
+  titreLigne.className = 'groupe-titre';
+  titreLigne.textContent = 'Palette';
+  liste.appendChild(titreLigne);
+  for (const l of ['I', 'II', 'III', 'IV']) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'puce ligne-puce';
+    b.dataset.ligne = l;
+    b.textContent = 'Ligne ' + l;
+    b.title = PALETTES[l].nom;
+    b.addEventListener('click', () => choisirLigne(l));
+    liste.appendChild(b);
+  }
+  for (const g of GROUPES) {
+    const especes = g.especes.filter((e) => ESPECES[e]);
+    if (!especes.length) continue;
+    const titre = document.createElement('span');
+    titre.className = 'groupe-titre';
+    titre.textContent = g.titre;
+    liste.appendChild(titre);
+    for (const e of especes) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'puce';
+      b.dataset.espece = e;
+      b.textContent = majuscule(ESPECES[e].nom);
+      b.addEventListener('click', () => choisirFleur(e));
+      liste.appendChild(b);
+    }
+  }
+  majSelecteur();
+  document.querySelector(`#liste-fleurs [data-espece="${FLEUR}"]`)?.scrollIntoView({ inline: 'center', block: 'nearest' });
+}
+
 if (AVEC_FLEUR) {
   document.getElementById('choix-vase').hidden = true;
-  document.getElementById('choix-fleur').hidden = false;
-  document.getElementById('nom-fleur').textContent = ESPECES[FLEUR].nom;
-  const i = ORDRE.indexOf(FLEUR);
-  document.getElementById('fleur-precedente').addEventListener('click', () => allerA(ORDRE[(i + ORDRE.length - 1) % ORDRE.length]));
-  document.getElementById('fleur-suivante').addEventListener('click', () => allerA(ORDRE[(i + 1) % ORDRE.length]));
+  document.getElementById('selecteur').hidden = false;
+  construireSelecteur();
   document.getElementById('voir-fleurs').hidden = true;
   autreMotif.textContent = 'Voir les vases';
   autreMotif.addEventListener('click', () => allerA(null));
@@ -425,7 +546,7 @@ if (AVEC_FLEUR) {
   autreMotif.addEventListener('click', motifSuivant);
   document.getElementById('voir-fleurs').addEventListener('click', () => allerA(ORDRE[0]));
 }
-document.querySelector('.titre h1').textContent = AVEC_FLEUR ? ESPECES[FLEUR].nom : COMPOSE ? 'Ton bouquet' : JOUR_FIXE ? `Le bouquet · jour ${JOUR_FIXE}` : AVEC_BOUQUET ? 'Le bouquet' : 'Le vase';
+majTitre();
 
 // ---------- Composer le bouquet jour après jour (banc d'essai de l'étape 3 ; le cabinet viendra à l'étape 4) ----------
 

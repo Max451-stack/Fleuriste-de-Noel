@@ -124,13 +124,48 @@ body.mode-fleur #voir-fleurs { display: none; }
   font-size: 0.98rem;
   text-align: center;
 }
-.option-jour { display: inline-flex; align-items: center; gap: 6px; padding: 0 11px; font-size: 0.9rem; }
-.pastille { width: 14px; height: 14px; border-radius: 50%; border: 1px solid rgba(90, 58, 34, 0.45); flex: none; }
+.option-jour { display: inline-flex; align-items: center; gap: 5px; padding: 0 8px; font-size: 0.86rem; }
+.pastille { width: 12px; height: 12px; border-radius: 50%; border: 1px solid rgba(90, 58, 34, 0.45); flex: none; }
 #jour-options { flex-wrap: wrap; justify-content: center; gap: 6px; }
 .bouton:disabled { opacity: 0.5; cursor: default; }
 body.mode-composer #choix-vase,
 body.mode-composer #rangee-actions,
 body.mode-composer #rangee-fleurs { display: none; }
+/* Vue d'une fleur : liste d'espèces défilante, choix de la ligne et de la couleur. */
+.selecteur { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 100%; pointer-events: none; }
+.liste-fleurs {
+  display: flex; align-items: center; gap: 6px; width: 100%;
+  overflow-x: auto; padding: 2px 14px 4px; pointer-events: auto;
+  scrollbar-width: none; -webkit-overflow-scrolling: touch; scroll-snap-type: x proximity;
+}
+.liste-fleurs::-webkit-scrollbar { display: none; }
+.groupe-titre {
+  flex: none; padding: 0 4px 0 8px; font-size: 0.72rem; letter-spacing: 0.08em; text-transform: uppercase;
+  color: var(--encre-douce); white-space: nowrap;
+}
+.puce {
+  flex: none; scroll-snap-align: center; min-height: 44px; padding: 0 15px; border-radius: 999px;
+  border: 1px solid rgba(110, 74, 46, 0.35); background: rgba(255, 246, 228, 0.82);
+  color: var(--encre); font: inherit; font-size: 0.95rem; cursor: pointer; white-space: nowrap;
+}
+.puce.actif { background: rgba(110, 74, 46, 0.9); border-color: rgba(110, 74, 46, 0.95); color: #FFF4DC; }
+.rangee-couleurs { display: flex; align-items: center; gap: 10px; pointer-events: auto; }
+.choix-ligne { display: flex; gap: 3px; padding: 3px; border-radius: 999px; background: rgba(255, 246, 228, 0.7); }
+.choix-ligne button {
+  min-width: 36px; min-height: 36px; border: 0; border-radius: 999px; background: transparent;
+  color: var(--encre); font: inherit; font-size: 0.82rem; cursor: pointer;
+}
+.choix-ligne button.actif { background: rgba(110, 74, 46, 0.9); color: #FFF4DC; }
+.choix-couleur { display: flex; gap: 8px; align-items: center; pointer-events: auto; }
+.pastille-couleur {
+  width: 44px; height: 44px; padding: 0; border-radius: 50%; border: 2px solid rgba(90, 58, 34, 0.35);
+  cursor: pointer; opacity: 0.5; box-shadow: 0 2px 6px rgba(90, 53, 24, 0.2); flex: none;
+}
+.pastille-couleur.naturelle { opacity: 1; }
+.pastille-couleur.actif { opacity: 1; border-color: #5A3A22; box-shadow: 0 0 0 3px rgba(255, 246, 228, 0.95), 0 2px 8px rgba(90, 53, 24, 0.35); }
+.pastille-couleur.defaut {
+  background: rgba(255, 246, 228, 0.85); color: var(--encre); font-size: 1.15rem; line-height: 1; opacity: 1;
+}
 .bouton-discret { min-height: 38px; font-size: 0.9rem; opacity: 0.85; }
 .bouton.actif {
   background: rgba(110, 74, 46, 0.88);

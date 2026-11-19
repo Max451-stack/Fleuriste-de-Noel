@@ -4,8 +4,8 @@ import * as THREE from 'three';
 
 const AXE_Y = new THREE.Vector3(0, 1, 0);
 
-// Tube qui s'effile le long d'une courbe. uv.x = position le long de la tige (0 pied, 1 bout).
-export function tubeEffile(courbe, r0, r1, seg = 40, rad = 6) {
+// Tube qui s'effile le long d'une courbe (avec `noeuds` renflements en option). uv.x = position le long de la tige (0 pied, 1 bout).
+export function tubeEffile(courbe, r0, r1, seg = 40, rad = 6, noeuds = 0) {
   const reperes = courbe.computeFrenetFrames(seg, false);
   const pos = [];
   const nor = [];
@@ -15,7 +15,9 @@ export function tubeEffile(courbe, r0, r1, seg = 40, rad = 6) {
     const P = courbe.getPointAt(t);
     const N = reperes.normals[i];
     const B = reperes.binormals[i];
-    const rayon = r0 + (r1 - r0) * t;
+    let rayon = r0 + (r1 - r0) * t;
+    // Nœuds : de petits renflements réguliers le long de la tige (là où s'attachent les feuilles).
+    if (noeuds > 0) rayon *= 1 + 0.22 * Math.pow(Math.max(0, Math.cos(2 * Math.PI * (t * noeuds + 0.15))), 14);
     for (let j = 0; j <= rad; j++) {
       const a = (j / rad) * Math.PI * 2;
       const c = Math.cos(a);

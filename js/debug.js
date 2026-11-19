@@ -97,6 +97,7 @@ export function ouvrirPanneau(r, { reconstruire, appliquerReglages, reconstruire
   fO.add(r, 'ombreDouceur', 0, 2.5, 0.01).name('douceur').onChange(direct);
 
   const fT = gui.addFolder('Texture');
+  fT.add(r, 'detailPetale', 0, 1.6, 0.01).name('détail des pétales').onChange(direct);
   fT.add(r, 'grainPinceau', 0, 1.5, 0.01).name('grain de pinceau').onChange(direct);
   fT.add(r, 'grainPapier', 0, 0.6, 0.01).name('grain de papier').onChange(direct);
 

@@ -41,7 +41,8 @@ function cloche(L, W, mat, tilt, leger) {
 }
 
 export function construireFritillaire(r, rng, decor, opts = {}) {
-  const c = couleursEspece(r.ligne, 'fritillaire');
+  const c = { ...couleursEspece(r.ligne, 'fritillaire') };
+  if (opts.couleur) c.sombre = opts.couleur;
   const plante = new THREE.Group();
   const H = opts.hauteur ?? r.hauteurFritillaire;
 

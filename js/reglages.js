@@ -90,6 +90,7 @@ export const REGLAGES_DEFAUT = {
 
   // Texture
   grainPinceau: 0.55,
+  detailPetale: 1.0, // nervures, bord ondulé, pli central (0 = pétales lisses)
   grainPapier: 0.22,
 
   // Effets (chacun désactivable)

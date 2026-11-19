@@ -71,7 +71,8 @@ function feuillesBasales(plante, rng, decor, specs) {
 // ---------- Allium : grand globe d'étoiles lilas sur une tige nue ----------
 
 export function construireAllium(r, rng, decor, opts = {}) {
-  const c = couleursEspece(r.ligne, 'allium');
+  const c = { ...couleursEspece(r.ligne, 'allium') };
+  if (opts.couleur) c.fleur = opts.couleur;
   const plante = new THREE.Group();
   const R = r.tailleAllium;
   const H = opts.hauteur ?? 1.4;
@@ -109,7 +110,8 @@ export function construireAllium(r, rng, decor, opts = {}) {
 // ---------- Craspedia : boule crème de têtes minuscules sur une tige droite ----------
 
 export function construireCraspedia(r, rng, decor, opts = {}) {
-  const c = couleursEspece(r.ligne, 'craspedia');
+  const c = { ...couleursEspece(r.ligne, 'craspedia') };
+  if (opts.couleur) c.boule = opts.couleur;
   const plante = new THREE.Group();
   const R = r.tailleCraspedia;
   const H = opts.hauteur ?? 1.25;
@@ -147,7 +149,13 @@ export function construireCraspedia(r, rng, decor, opts = {}) {
 // ---------- Petites grappes : une tige ramifiée qui porte de minuscules fleurs ----------
 
 export function construireGrappe(r, rng, decor, opts = {}) {
-  const c = couleursEspece(r.ligne, 'grappe');
+  const c = { ...couleursEspece(r.ligne, 'grappe') };
+  if (opts.couleur) {
+    const h = {};
+    new THREE.Color(opts.couleur).getHSL(h);
+    c.fleur = opts.couleur;
+    c.bouton = new THREE.Color().setHSL(h.h, Math.min(1, h.s * 1.15), h.l * 0.85).getStyle();
+  }
   const plante = new THREE.Group();
   const H = opts.hauteur ?? 1.25;
   const courbe = new THREE.CatmullRomCurve3([
@@ -201,7 +209,8 @@ export function construireGrappe(r, rng, decor, opts = {}) {
 // ---------- Feuillage : un rameau de feuilles rondes en paires opposées ----------
 
 export function construireFeuillage(r, rng, decor, opts = {}) {
-  const c = couleursEspece(r.ligne, 'feuillage');
+  const c = { ...couleursEspece(r.ligne, 'feuillage') };
+  if (opts.couleur) c.feuille = opts.couleur;
   const plante = new THREE.Group();
   const H = opts.hauteur ?? 1.35;
   const courbe = new THREE.CatmullRomCurve3([
