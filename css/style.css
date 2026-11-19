@@ -124,6 +124,9 @@ body.mode-fleur #voir-fleurs { display: none; }
   font-size: 0.98rem;
   text-align: center;
 }
+.option-jour { display: inline-flex; align-items: center; gap: 6px; padding: 0 11px; font-size: 0.9rem; }
+.pastille { width: 14px; height: 14px; border-radius: 50%; border: 1px solid rgba(90, 58, 34, 0.45); flex: none; }
+#jour-options { flex-wrap: wrap; justify-content: center; gap: 6px; }
 .bouton:disabled { opacity: 0.5; cursor: default; }
 body.mode-composer #choix-vase,
 body.mode-composer #rangee-actions,

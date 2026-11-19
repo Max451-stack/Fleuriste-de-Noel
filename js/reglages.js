@@ -30,6 +30,14 @@ export const REGLAGES_DEFAUT = {
   tailleAraignee: 0.5, // envergure (rayon de la tête)
   araigneeTubes: 100, // nombre de tubes de la couche extérieure
 
+  // Famille B : anémone, hellébore
+  tailleAnemone: 0.3,
+  tailleHellebore: 0.3,
+
+  // Famille A : échinops, gomphrena
+  tailleEchinops: 0.2,
+  tailleGomphrena: 0.1,
+
   // Scabieuse
   tailleScabieuse: 0.42,
   scabieusePetales: 12,

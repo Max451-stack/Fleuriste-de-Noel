@@ -22,6 +22,10 @@ export function ouvrirPanneau(r, { reconstruire, appliquerReglages, reconstruire
   fF.add(choix, 'fleur', especes).name('espèce').onChange((v) => allerA(v || null));
   fF.add(r, 'tailleAraignee', 0.3, 0.8, 0.01).name('araignée : envergure').onFinishChange(refaire);
   fF.add(r, 'araigneeTubes', 30, 200, 1).name('araignée : tubes').onFinishChange(refaire);
+  fF.add(r, 'tailleAnemone', 0.15, 0.5, 0.01).name('anémone : coupe').onFinishChange(refaire);
+  fF.add(r, 'tailleHellebore', 0.15, 0.5, 0.01).name('hellébore : coupe').onFinishChange(refaire);
+  fF.add(r, 'tailleEchinops', 0.1, 0.35, 0.01).name('échinops : boule').onFinishChange(refaire);
+  fF.add(r, 'tailleGomphrena', 0.05, 0.18, 0.005).name('gomphrena : boule').onFinishChange(refaire);
   fF.add(r, 'tailleScabieuse', 0.2, 0.6, 0.01).name('scabieuse : envergure').onFinishChange(refaire);
   fF.add(r, 'scabieusePetales', 6, 20, 1).name('scabieuse : pétales').onFinishChange(refaire);
   fF.add(r, 'hauteurBranche', 1.0, 2.6, 0.01).name('branche : hauteur').onFinishChange(refaire);

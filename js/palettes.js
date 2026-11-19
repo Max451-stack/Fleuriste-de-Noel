@@ -45,6 +45,14 @@ export const VASES = {
 // Les teintes sombres et claires intermédiaires sont calculées à partir de celles-ci dans les shaders.
 const INDICES = {
   araignee: { sombre: 2, clair: 0, coeur: 3 },
+  echinops: { fleur: 2 },
+  gomphrena: { fleur: 1 },
+  anemone: { petale: 3 },
+  eremurus: { fleur: 0 },
+  orchidee: { fleur: 2 },
+  fuchsia: { sepale: 1, jupe: 2 },
+  amarante: { fleur: 1 },
+  hellebore: { petale: 3 },
   scabieuse: { petale: 2, dome: 0, pin: 1 },
   branche: { bourgeon: 4, pointe: 1 },
   baies: { baie: 2, baieClaire: 1 },
