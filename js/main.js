@@ -671,20 +671,44 @@ function appliquerCadrage(w, h) {
   camera.updateProjectionMatrix();
 }
 
+// Les objets construits à part pour un aperçu n'ont pas les réglages qu'appliquerReglages() donne à la scène :
+// couleurs du vase (sinon celles de la potiche de la ligne I, valeurs par défaut du matériau) et forme des pétales.
+function reglerObjets(rr, v, mats = []) {
+  if (v) {
+    const u = v.userData.materiau.uniforms;
+    u.uCorps.value.set(rr.vaseCorps);
+    u.uMotifC.value.set(rr.vaseMotifCouleur);
+    u.uAccent.value.set(rr.vaseAccent);
+    u.uRebond.value.set(DECOR.mousse);
+    u.uVernis.value = rr.vaseVernis;
+  }
+  for (const m of mats) {
+    m.uniforms.uLongueur.value = rr.longueurPetale;
+    m.uniforms.uLargeur.value = rr.largeurPetale;
+    m.uniforms.uCourbure.value = rr.courbure;
+    m.uniforms.uIncurvation.value = rr.incurvation;
+    m.uniforms.uPointe.value.set(rr.couleurPointe);
+    m.uniforms.uProfondeur.value = rr.profondeurBase;
+    m.uniforms.uBoule.value = rr.modeleBoule;
+  }
+}
+
 // Rend un objet seul (fond transparent) dans une petite image : mini-aperçu d'une option (mis en cache).
+// ligne : celle de la scène par défaut (le tiroir) ; l'accueil « maison » la précise pour les fenêtres des autres lignes.
 const cacheApercus = new Map();
-function apercu(espece, hexCouleur, role) {
-  const cle = `${r.ligne}|${role}|${espece}|${hexCouleur}`;
+function apercu(espece, hexCouleur, role, ligne = r.ligne) {
+  const cle = `${ligne}|${role}|${espece}|${hexCouleur}`;
   if (cacheApercus.has(cle)) return cacheApercus.get(cle);
   const T = 192;
   const sc = new THREE.Scene();
-  const rr = { ...r };
+  const rr = { ...r, ligne };
   let objet;
   let centre;
   let rayon;
   if (role === 'vase') {
-    Object.assign(rr, { vase: espece, vaseMotif: SILHOUETTES[espece].motif }, couleursVase(r.ligne, espece));
+    Object.assign(rr, { vase: espece, vaseMotif: SILHOUETTES[espece].motif }, couleursVase(ligne, espece));
     objet = construireVase(rr, creerAleatoireLocal(5));
+    reglerObjets(rr, objet);
     sc.add(objet);
     objet.updateMatrixWorld(true);
     centre = new THREE.Vector3(0, rr.vaseHauteur * 0.5, 0);
@@ -745,6 +769,67 @@ function apercu(espece, hexCouleur, role) {
   return url;
 }
 
+// Vase et bouquet complets d'une ligne, seuls sur fond transparent, dans une image en portrait (vitrine de la maison).
+// Mise en cache par composition ; la scène principale n'est pas touchée (objets construits à part, puis libérés).
+const cacheBouquets = new Map();
+function apercuBouquet(ligne, nomVase, els = [], L = 200, H = 320) {
+  const cle = JSON.stringify([ligne, nomVase, els, L, H]);
+  if (cacheBouquets.has(cle)) return cacheBouquets.get(cle);
+  const d = DAHLIA[ligne];
+  const rr = { ...r, ligne, vase: nomVase, vaseMotif: SILHOUETTES[nomVase].motif, ...couleursVase(ligne, nomVase), couleurExterieur: d.exterieur, couleurCoeur: d.coeur, couleurPointe: d.pointe };
+  const sc = new THREE.Scene();
+  const v = construireVase(rr, creerAleatoireLocal(r.graine * 31 + 5));
+  sc.add(v);
+  const b = construireBouquet(rr, creerAleatoireLocal(r.graine * 17 + 3), DECOR, v, els);
+  b.position.set(0, v.userData.hauteur, 0);
+  sc.add(b);
+  reglerObjets(rr, v, b.userData.materiauxPetales);
+  sc.updateMatrixWorld(true);
+  const boite = new THREE.Box3().setFromObject(sc);
+  const centre = boite.getCenter(new THREE.Vector3());
+  const t = boite.getSize(new THREE.Vector3());
+  const aspect = L / H;
+  const cam = new THREE.PerspectiveCamera(26, aspect, 0.05, 60);
+  const tv = Math.tan(THREE.MathUtils.degToRad(13));
+  const dist = Math.max(t.y / 2 / tv, t.x / 2 / (tv * aspect)) * 1.06 + t.z / 2;
+  const el = THREE.MathUtils.degToRad(8);
+  cam.position.set(0, Math.sin(el), Math.cos(el)).multiplyScalar(dist).add(centre);
+  cam.lookAt(centre);
+  const sauve = U.uOmbres.value.map((o) => o.clone());
+  const contact = U.uContact.value.clone();
+  U.uOmbres.value.forEach((o) => o.set(0, -10, 0, 0));
+  U.uContact.value.set(0, 0, 0, 0);
+  const rt = new THREE.WebGLRenderTarget(L, H, { samples: 4 });
+  rt.texture.colorSpace = THREE.SRGBColorSpace;
+  renderer.setRenderTarget(rt);
+  renderer.setClearColor(0x000000, 0);
+  renderer.clear();
+  renderer.render(sc, cam);
+  renderer.setRenderTarget(null);
+  const tampon = new Uint8Array(L * H * 4);
+  renderer.readRenderTargetPixels(rt, 0, 0, L, H, tampon);
+  U.uOmbres.value.forEach((o, i) => o.copy(sauve[i]));
+  U.uContact.value.copy(contact);
+  const toile = document.createElement('canvas');
+  toile.width = L;
+  toile.height = H;
+  const g = toile.getContext('2d');
+  const img = g.createImageData(L, H);
+  for (let y = 0; y < H; y++) img.data.set(tampon.subarray((H - 1 - y) * L * 4, (H - y) * L * 4), y * L * 4);
+  g.putImageData(img, 0, 0);
+  const url = toile.toDataURL('image/png');
+  rt.dispose();
+  sc.traverse((o) => {
+    if (o.geometry) o.geometry.dispose();
+    if (o.material) {
+      o.material.uniforms?.uMasque?.value.dispose();
+      o.material.dispose();
+    }
+  });
+  cacheBouquets.set(cle, url);
+  return url;
+}
+
 const api = {
   afficherScene(visible) {
     scenePause = !visible;
@@ -778,6 +863,7 @@ const api = {
     elements.push(...nouveaux);
   },
   apercu,
+  apercuBouquet,
   celebrer: () => vase && celebrer(),
 };
 

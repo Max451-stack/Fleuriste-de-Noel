@@ -1,0 +1,17 @@
+{
+  "_verdicts": "2026-11-19 : M2 variante A, M3 variante A (planches maison-M2 et maison-M3)",
+  "echelleFleur": 1,
+  "panneauxFleur": {
+    "vedette": 0.145,
+    "ligne": 0.25,
+    "folle": 0.25,
+    "vase": 0.135
+  },
+  "lumierePassee": 0.62,
+  "lumierePassee24decembre": 0.95,
+  "lumiereDuJour": 1.45,
+  "bouquetVitrine": { "largeur": 0.24, "hauteur": 0.384, "pixels": [240, 384] },
+  "sceneFinale": { "hausseCible": 0.3, "largeurCadree": 0.8, "plongeeDegres": 10, "dureeSecondes": 1.6 },
+  "approcheFenetreSecondes": 0.7,
+  "deriveRepos": { "azimutRadians": 0.012, "elevationRadians": 0.0045 }
+}

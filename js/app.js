@@ -61,6 +61,10 @@ export function demarrerApp(api) {
   document.body.classList.add('app');
   const variante = params.get('cabinet');
   if (['a', 'b', 'c', 'd'].includes(variante)) cabinet.dataset.cabinet = variante;
+  // Accueil « maison du fleuriste » (?accueil=maison, à l'essai) ; le cabinet reste l'accueil par défaut.
+  const accueilMaison = params.get('accueil') === 'maison';
+  const nomAccueil = accueilMaison ? 'la maison' : 'le cabinet';
+  let maison = null;
   let vue = 'cabinet';
   let jourOuvert = 0;
 
@@ -97,6 +101,19 @@ export function demarrerApp(api) {
     return liste;
   }
   const vaseDe = (ligne) => choixDe(jourGlobal(ligne, 1))?.espece || null;
+
+  // États des 24 fenêtres de la maison, avec la même logique que le cabinet.
+  function etatsMaison() {
+    return Array.from({ length: 24 }, (_, i) => {
+      const jour = i + 1;
+      const ligne = ligneDe(jour);
+      if (aujourdhui === 0 || jour > aujourdhui) return { jour, etat: 'futur', ligne };
+      const c = choixDe(jour);
+      const role = ROLE[jourDeLigne(jour)];
+      if (jour === aujourdhui) return { jour, etat: 'jour', ligne, role, couleur: c ? hex(ligne, c.couleur) : undefined, espece: c?.espece, surprise: c?.surprise };
+      return { jour, etat: 'passe', ligne, role, couleur: hex(ligne, c.couleur), surprise: c.surprise, espece: c.espece };
+    });
+  }
   const ligneComplete = (ligne) => {
     for (let jl = 1; jl <= 6; jl++) if (!choixDe(jourGlobal(ligne, jl))) return false;
     return true;
@@ -202,6 +219,62 @@ export function demarrerApp(api) {
     document.body.classList.remove('vue-tiroir');
   }
 
+  // ---------- Accueil maison ----------
+
+  async function creerMaison() {
+    const { creerAccueilMaison } = await import('./accueil-maison.js');
+    const lapin = params.has('lapin') ? Number(params.get('lapin')) : 1;
+    return creerAccueilMaison(el('maison-scene'), {
+      // Verdicts du 2026-11-19 : lapin 1, chevalet en vitrine, tasse et livre, pancarte « Ouvert » / « Fermé », pas de myosotis.
+      options: {
+        lapin, chevalet: params.get('chevalet') || 'vitrine', pancarte: 'mot', myosotisSurprise: false,
+        // Vraies fleurs dans les jardinières et vrais bouquets dans la vitrine (rendus par la scène principale).
+        apercu: api.apercu,
+        apercuBouquet: api.apercuBouquet,
+        vitrine: () => ['I', 'II', 'III', 'IV'].map((l) => ({ ligne: l, vase: vaseDe(l), elements: elementsDe(l) })),
+        // Le 24 décembre, toute la maison est allumée : les fenêtres passées brillent autant que d'habitude le jour du jour.
+        ...(aujourdhui >= 24 && { lumierePassee: 0.95 }),
+        // Réglages d'essai (planches) : taille des fleurs des jardinières, lumière des fenêtres passées.
+        ...(params.has('mfleur') && { echelleFleur: Number(params.get('mfleur')) }),
+        ...(params.has('mpasse') && { lumierePassee: Number(params.get('mpasse')) }),
+        ...(params.has('mfinale') && { finale: params.get('mfinale').split(',').map(Number) }),
+      },
+      calme: params.has('calme'),
+      quandFenetre: async (jour) => {
+        await maison.versFenetre(jour);
+        ouvrirTiroir(jour);
+      },
+      quandFuture: (jour) => bulle(aujourdhui === 0 ? 'La maison ouvre le 1er décembre.' : `Cette fenêtre s'ouvre le ${jour} décembre.`),
+      // La vitrine : la caméra s'en approche, puis le vase de la ligne en cours ; le 24 décembre, scène finale.
+      quandVitrine: async () => {
+        if (aujourdhui >= 24) return maison.sceneFinale();
+        await maison.versVitrine();
+        voirLigne(ligneDe(Math.max(1, Math.min(aujourdhui, 24))));
+      },
+      quandBouquet: (ligne) => voirLigne(ligne),
+    });
+  }
+
+  async function montrerMaison() {
+    const depuis = jourOuvert;
+    vue = 'maison';
+    jourOuvert = 0;
+    api.afficherScene(false);
+    tiroir.hidden = true;
+    cabinet.hidden = true;
+    document.body.classList.remove('vue-tiroir');
+    el('maison-sous-titre').textContent = aujourdhui === 0 ? 'Ouverture le 1er décembre' : `Décembre · jour ${aujourdhui}`;
+    if (!maison) maison = await creerMaison();
+    maison.majEtats(etatsMaison(), aujourdhui === 0);
+    maison.afficher(true);
+    await maison.revenirDe(depuis);
+    // Le 24 décembre, en revenant de la dernière fenêtre une fois la fleur posée : la caméra entre dans la vitrine.
+    if (aujourdhui === 24 && depuis === 24 && choixDe(24)) await maison.sceneFinale();
+  }
+
+  // Retour à l'accueil (cabinet par défaut, maison à l'essai).
+  const montrerAccueil = () => (accueilMaison ? montrerMaison() : montrerCabinet());
+
   // ---------- Scène : bouquet d'une ligne ----------
 
   function poserScene(ligne, { saufJour = 0, nouveaux = [], animerVase = false } = {}) {
@@ -209,8 +282,9 @@ export function demarrerApp(api) {
   }
 
   function voirLigne(ligne) {
-    // Toucher une ligne du cabinet affiche son vase (lecture seule).
+    // Toucher une ligne du cabinet (ou la vitrine de la maison) affiche son vase (lecture seule).
     vue = 'ligne';
+    maison?.afficher(false);
     cabinet.hidden = true;
     tiroir.hidden = false;
     document.body.classList.add('vue-tiroir');
@@ -222,9 +296,9 @@ export function demarrerApp(api) {
     panneau.replaceChildren();
     panneau.classList.add('bas');
     panneau.classList.remove('haut');
-    const retour = creer('button', 'bouton', 'Retour au cabinet');
+    const retour = creer('button', 'bouton', `Retour à ${nomAccueil}`);
     retour.type = 'button';
-    retour.addEventListener('click', montrerCabinet);
+    retour.addEventListener('click', montrerAccueil);
     panneau.appendChild(retour);
   }
 
@@ -235,6 +309,7 @@ export function demarrerApp(api) {
     vue = 'tiroir';
     jourOuvert = jour;
     const ligne = ligneDe(jour);
+    maison?.afficher(false);
     cabinet.hidden = true;
     tiroir.hidden = false;
     document.body.classList.add('vue-tiroir');
@@ -338,16 +413,22 @@ export function demarrerApp(api) {
     const changer = creer('button', 'bouton', 'Changer mon choix');
     changer.type = 'button';
     changer.addEventListener('click', () => afficherOptions(jour));
-    const retour = creer('button', 'bouton principal', 'Retour au cabinet');
+    const retour = creer('button', 'bouton principal', `Retour à ${nomAccueil}`);
     retour.type = 'button';
-    retour.addEventListener('click', montrerCabinet);
+    retour.addEventListener('click', montrerAccueil);
     rang.append(changer, retour);
     panneau.appendChild(rang);
   }
 
-  el('tiroir-retour').addEventListener('click', montrerCabinet);
+  el('tiroir-retour').addEventListener('click', montrerAccueil);
+  if (accueilMaison) {
+    el('tiroir-retour').textContent = '‹ Maison';
+    el('tiroir-retour').setAttribute('aria-label', 'Retour à la maison');
+  }
 
-  // ---------- Arrivée : le tiroir du jour s'ouvre tout seul ----------
-  if (aujourdhui >= 1 && aujourdhui <= 24) ouvrirTiroir(Math.min(aujourdhui, 24));
+  // ---------- Arrivée ----------
+  // Cabinet : le tiroir du jour s'ouvre tout seul. Maison : on arrive devant la maison, la fenêtre du jour allumée.
+  if (accueilMaison) montrerMaison();
+  else if (aujourdhui >= 1 && aujourdhui <= 24) ouvrirTiroir(Math.min(aujourdhui, 24));
   else montrerCabinet();
 }
