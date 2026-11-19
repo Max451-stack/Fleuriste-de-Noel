@@ -799,6 +799,43 @@ export function materiauOmbreSol() {
   });
 }
 
+// ---------- Confettis de pétales (vase complet) : une gerbe qui monte puis retombe, pilotée par uAge (0 à 1) ----------
+
+export function materiauEtincelles() {
+  return new THREE.ShaderMaterial({
+    uniforms: { uAge: { value: 0 }, uTaille: { value: 150 } },
+    vertexShader: /* glsl */ `
+      attribute vec3 aVit;
+      attribute vec3 aTeinte;
+      attribute float aGraine;
+      uniform float uAge; uniform float uTaille;
+      varying float vA;
+      varying vec3 vT;
+      void main() {
+        float a = uAge;
+        vec3 p = position + vec3(aVit.x, aVit.y, aVit.z) * a - vec3(0.0, 1.5 * a * a, 0.0);
+        p.x += sin(a * 9.0 + aGraine * 30.0) * 0.03;
+        vec4 mv = modelViewMatrix * vec4(p, 1.0);
+        gl_Position = projectionMatrix * mv;
+        gl_PointSize = uTaille * (0.5 + aGraine * 0.8) / -mv.z;
+        vA = smoothstep(1.0, 0.72, a) * smoothstep(0.0, 0.06, a);
+        vT = aTeinte;
+      }`,
+    fragmentShader: /* glsl */ `
+      varying float vA; varying vec3 vT;
+      void main() {
+        vec2 q = gl_PointCoord - 0.5;
+        float d = length(q * vec2(1.0, 1.55)) * 2.0;
+        float forme = 1.0 - smoothstep(0.78, 1.0, d);
+        vec3 c = vT * (0.82 + 0.3 * (1.0 - d));
+        gl_FragColor = vec4(c, forme * vA);
+        ${SORTIE}
+      }`,
+    transparent: true,
+    depthWrite: false,
+  });
+}
+
 // ---------- Poussières lumineuses ----------
 
 export function materiauPoussieres() {

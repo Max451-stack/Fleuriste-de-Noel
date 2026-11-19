@@ -39,11 +39,19 @@
     <span id="nom-fleur" class="nom-fleur"></span>
     <button id="fleur-suivante" class="bouton" type="button" aria-label="Fleur suivante">›</button>
   </div>
-  <div class="rangee">
+  <div id="composer" class="composer" hidden>
+    <p id="jour-titre" class="jour-titre"></p>
+    <div id="jour-options" class="rangee"></div>
+    <div class="rangee">
+      <button id="recommencer" class="bouton bouton-discret" type="button">Recommencer</button>
+      <button id="voir-complet" class="bouton bouton-discret" type="button">Bouquet complet</button>
+    </div>
+  </div>
+  <div id="rangee-actions" class="rangee">
     <button id="autre-motif" class="bouton" type="button">Autre motif</button>
     <button id="nouvelle-graine" class="bouton" type="button">Nouvelle graine</button>
   </div>
-  <div class="rangee">
+  <div id="rangee-fleurs" class="rangee">
     <button id="voir-fleurs" class="bouton bouton-discret" type="button">Voir les fleurs</button>
   </div>
 </div>

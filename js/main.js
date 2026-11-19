@@ -5,12 +5,13 @@
 
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { U, MAX_OMBRES, materiauPoussieres } from './materiaux.js';
+import { U, MAX_OMBRES, materiauPoussieres, materiauEtincelles } from './materiaux.js';
 import { ESPECES, ORDRE } from './fleurs.js';
-import { construireBouquet } from './bouquet.js';
+import { construireBouquet, elementsComplets } from './bouquet.js';
+import { JOURS, DERNIER_JOUR, elementsDuChoix, elementsJusquA } from './composition.js';
 import { construireIlot } from './ilot.js';
 import { construireVase, orienterOmbreVase, SILHOUETTES, MOTIFS } from './vase.js';
-import { DECOR, DAHLIA } from './palettes.js';
+import { DECOR, DAHLIA, PALETTES } from './palettes.js';
 import { REGLAGES_DEFAUT, couleursVase } from './reglages.js';
 import { creerAleatoire as creerAleatoireLocal } from './aleatoire.js';
 
@@ -22,6 +23,11 @@ const FLEUR = ESPECES[params.get('fleur')] ? params.get('fleur') : params.has('d
 const AVEC_FLEUR = !!FLEUR;
 // Par défaut, le vase porte son bouquet ; ?bouquet=0 montre le vase seul.
 const AVEC_BOUQUET = !AVEC_FLEUR && params.get('bouquet') !== '0';
+// ?compose=1 : on compose le bouquet jour après jour (animation de pousse) ; ?jour=N : vase arrêté au jour N.
+const COMPOSE = AVEC_BOUQUET && params.has('compose');
+const JOUR_FIXE = AVEC_BOUQUET && !COMPOSE ? Math.min(DERNIER_JOUR, Math.max(0, Math.floor(Number(params.get('jour')) || 0))) : 0;
+let elements = COMPOSE ? [] : JOUR_FIXE ? elementsJusquA(JOUR_FIXE) : elementsComplets();
+let jourCourant = 1; // jour à jouer en mode composer
 
 const r = { ...REGLAGES_DEFAUT };
 if (params.has('graine')) r.graine = Number(params.get('graine')) || r.graine;
@@ -76,6 +82,10 @@ let plante = null;
 let vase = null;
 let bouquet = null;
 let ilot = null;
+const piedVase = new THREE.Vector3();
+let apparitionVase = null; // { debut } : le vase pousse quand on le choisit (mode composer)
+let etincelles = null; // gerbe de fin de ligne
+let secousse = null; // petit élan du bouquet complet
 let poussieres = null;
 
 function couleursPetalesSol() {
@@ -102,7 +112,7 @@ function poserVase() {
   vase.position.set(x, y, z);
   scene.add(vase);
   if (AVEC_BOUQUET) {
-    bouquet = construireBouquet(r, creerAleatoireLocal(r.graine * 17 + 3), DECOR, vase);
+    bouquet = construireBouquet(r, creerAleatoireLocal(r.graine * 17 + 3), DECOR, vase, elements);
     bouquet.position.set(x, y + vase.userData.hauteur, z);
     scene.add(bouquet);
   }
@@ -111,7 +121,8 @@ function poserVase() {
     if (o[i]) U.uOmbres.value[i].set(x, y + o[i].y, z, o[i].rayon);
     else U.uOmbres.value[i].set(0, -10, 0, 0);
   }
-  // La masse du bouquet projette sa propre ombre douce sur la mousse (4e sphère d'ombre).
+  // La masse du bouquet projette sa propre ombre douce sur la mousse (4e sphère d'ombre) ; mise à jour à chaque image.
+  piedVase.set(x, y, z);
   if (bouquet) {
     const m = bouquet.userData;
     U.uOmbres.value[3].set(x, y + vase.userData.hauteur + m.masse.position.y, z, m.rayonMasse);
@@ -313,11 +324,49 @@ function boucle() {
     U.uContact.value.set(piedMonde.x, piedMonde.y, piedMonde.z, 0.22);
   }
 
+  if (vase && apparitionVase) {
+    // Le vase se pose en grandissant depuis son pied.
+    if (apparitionVase.debut === null) apparitionVase.debut = t;
+    const s = Math.min(1, (t - apparitionVase.debut) / 0.9);
+    const k = 1 + 2.4 * Math.pow(s - 1, 3) + 1.4 * Math.pow(s - 1, 2);
+    vase.scale.setScalar(Math.max(0.001, k));
+    if (s >= 1) {
+      vase.scale.setScalar(1);
+      apparitionVase = null;
+    }
+  }
+
   if (bouquet) {
-    // Le bouquet se balance très doucement autour du col.
+    // Le bouquet se balance très doucement autour du col ; les éléments ajoutés poussent.
     const b = r.balancement ? 1 : 0;
-    bouquet.rotation.z = b * (Math.sin(t * 0.8) * 0.006 + Math.sin(t * 1.5 + 0.7) * 0.003);
+    let rz = b * (Math.sin(t * 0.8) * 0.006 + Math.sin(t * 1.5 + 0.7) * 0.003);
+    let pulsation = 1;
+    if (secousse) {
+      // Vase complet : un petit élan qui s'amortit.
+      const s = t - secousse.debut;
+      const amort = Math.exp(-2.3 * s);
+      rz += 0.05 * amort * Math.sin(s * 15);
+      pulsation += 0.035 * amort * Math.sin(s * 11 + 0.5);
+      if (s > 3.2) secousse = null;
+    }
+    bouquet.rotation.z = rz;
     bouquet.rotation.x = b * Math.sin(t * 0.6 + 0.2) * 0.004;
+    bouquet.scale.setScalar(pulsation);
+    bouquet.userData.animer(t, dt);
+    const m = bouquet.userData;
+    U.uOmbres.value[3].set(piedVase.x, piedVase.y + vase.userData.hauteur + m.masse.position.y, piedVase.z, m.rayonMasse);
+  }
+
+  if (etincelles) {
+    const age = (t - etincelles.debut) / etincelles.duree;
+    if (age >= 1) {
+      scene.remove(etincelles.points);
+      etincelles.points.geometry.dispose();
+      etincelles.points.material.dispose();
+      etincelles = null;
+    } else {
+      etincelles.points.material.uniforms.uAge.value = age;
+    }
   }
 
   controles.update();
@@ -376,11 +425,106 @@ if (AVEC_FLEUR) {
   autreMotif.addEventListener('click', motifSuivant);
   document.getElementById('voir-fleurs').addEventListener('click', () => allerA(ORDRE[0]));
 }
-document.querySelector('.titre h1').textContent = AVEC_FLEUR ? ESPECES[FLEUR].nom : AVEC_BOUQUET ? 'Le bouquet' : 'Le vase';
+document.querySelector('.titre h1').textContent = AVEC_FLEUR ? ESPECES[FLEUR].nom : COMPOSE ? 'Ton bouquet' : JOUR_FIXE ? `Le bouquet · jour ${JOUR_FIXE}` : AVEC_BOUQUET ? 'Le bouquet' : 'Le vase';
+
+// ---------- Composer le bouquet jour après jour (banc d'essai de l'étape 3 ; le cabinet viendra à l'étape 4) ----------
+
+function celebrer() {
+  // Vase complet : le bouquet a un petit élan et une gerbe d'étincelles dorées monte au-dessus de lui.
+  secousse = { debut: U.uTemps.value };
+  const n = 60;
+  const rng = creerAleatoireLocal(Math.floor(U.uTemps.value * 1000) + 7);
+  const pos = new Float32Array(n * 3);
+  const vit = new Float32Array(n * 3);
+  const gr = new Float32Array(n);
+  const tei = new Float32Array(n * 3);
+  const palette = [...PALETTES[r.ligne].couleurs, DECOR.mousseClaire].map((h) => new THREE.Color(h));
+  const haut = piedVase.y + vase.userData.hauteur;
+  for (let k = 0; k < n; k++) {
+    const a = rng() * Math.PI * 2;
+    const rayon = Math.sqrt(rng()) * 0.55;
+    pos.set([piedVase.x + Math.cos(a) * rayon, haut + rng.entre(0.25, 1.35), piedVase.z + Math.sin(a) * rayon * 0.6], k * 3);
+    vit.set([Math.cos(a) * rng.entre(0.1, 0.5), rng.entre(0.9, 1.7), Math.sin(a) * rng.entre(0.05, 0.3)], k * 3);
+    gr[k] = rng();
+    const c = rng.choix(palette);
+    tei.set([c.r, c.g, c.b], k * 3);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('aVit', new THREE.BufferAttribute(vit, 3));
+  g.setAttribute('aGraine', new THREE.BufferAttribute(gr, 1));
+  g.setAttribute('aTeinte', new THREE.BufferAttribute(tei, 3));
+  const points = new THREE.Points(g, materiauEtincelles());
+  points.frustumCulled = false;
+  scene.add(points);
+  etincelles = { points, debut: U.uTemps.value, duree: 3.2 };
+}
+
+const composerEl = document.getElementById('composer');
+const optionsEl = document.getElementById('jour-options');
+const titreJourEl = document.getElementById('jour-titre');
+
+function afficherJour() {
+  optionsEl.replaceChildren();
+  if (jourCourant > DERNIER_JOUR) {
+    titreJourEl.textContent = 'Ton vase est complet ✿';
+    return;
+  }
+  const j = JOURS[jourCourant];
+  titreJourEl.textContent = j.titre;
+  for (const o of j.options) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'bouton';
+    b.textContent = o.nom;
+    b.addEventListener('click', () => choisirOption(o.id));
+    optionsEl.appendChild(b);
+  }
+}
+
+function bloquerOptions(ms) {
+  optionsEl.querySelectorAll('button').forEach((b) => (b.disabled = true));
+  setTimeout(() => optionsEl.querySelectorAll('button').forEach((b) => (b.disabled = false)), ms);
+}
+
+export function choisirOption(id) {
+  if (!COMPOSE || jourCourant > DERNIER_JOUR) return;
+  if (jourCourant === 1) {
+    // Jour 1 : le vase. Il se pose en grandissant.
+    choisirVase(id);
+    apparitionVase = { debut: null };
+    vase.scale.setScalar(0.001);
+  } else {
+    const nouveaux = elementsDuChoix(jourCourant, id);
+    nouveaux.forEach((el, i) => bouquet.userData.ajouter(el, true, i * 0.3));
+    elements.push(...nouveaux);
+  }
+  const fini = jourCourant === DERNIER_JOUR;
+  jourCourant += 1;
+  afficherJour();
+  bloquerOptions(1600);
+  if (fini) setTimeout(celebrer, 2400);
+}
+
+function recommencer() {
+  elements = [];
+  jourCourant = 1;
+  secousse = null;
+  reconstruire();
+  afficherJour();
+}
+
+if (COMPOSE) {
+  document.body.classList.add('mode-composer');
+  composerEl.hidden = false;
+  document.getElementById('recommencer').addEventListener('click', recommencer);
+  document.getElementById('voir-complet').addEventListener('click', () => allerA(null));
+  afficherJour();
+}
 
 if (DEBUG) {
   import('./debug.js').then((m) => m.ouvrirPanneau(r, { reconstruire, appliquerReglages, reconstruireVase, choisirVase, allerA, fleur: FLEUR }));
 }
 
 // Pour les captures et l'exploration à la main.
-window.__scene = { r, reconstruire, reconstruireVase, choisirVase, appliquerReglages, renderer, camera, controles, scene };
+window.__scene = { r, reconstruire, reconstruireVase, choisirVase, appliquerReglages, renderer, camera, controles, scene, choisirOption, celebrer, recommencer, jour: () => jourCourant };
