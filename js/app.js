@@ -9,6 +9,7 @@ import { FLEURS, VASES_NOMS } from './flowers.js';
 import { PALETTES, VASES } from './palettes.js';
 import { optionsDuJour, elementsDuChoix, jourGlobal } from './composition.js';
 import { SILHOUETTES } from './vase.js';
+import { restaurer, sauver } from './sauvegarde.js';
 
 const LIGNES = ['I', 'II', 'III', 'IV'];
 const NOMS_LIGNES = { I: 'Rose poudré & lilas', II: 'Lilas vif & corail', III: 'Orange flamboyant', IV: 'Rouge & blanc de Noël' };
@@ -41,8 +42,18 @@ export function demarrerApp(api) {
   const params = new URLSearchParams(location.search);
   const aujourdhui = jourDuJour(params);
   const lotPublie = Number(params.get('lot')) || 1;
-  const choix = {}; // jour -> { espece, couleur, surprise }
-  const etat = { choix, aujourdhui };
+  // Choix restaurés depuis le lien (prioritaire) ou la copie locale ; jour -> { espece, couleur, surprise }.
+  const { choix, source } = restaurer();
+  let sauvegardePrevue = false;
+  const planifierSauvegarde = () => {
+    if (sauvegardePrevue) return;
+    sauvegardePrevue = true;
+    setTimeout(() => {
+      sauvegardePrevue = false;
+      sauver(choix);
+    }, 0);
+  };
+  const etat = { choix, aujourdhui, source };
   window.__etat = etat;
 
   const cabinet = el('cabinet');
@@ -60,11 +71,13 @@ export function demarrerApp(api) {
 
   // Choix d'un jour : celui du joueur, ou l'élément surprise des jours passés restés sans choix.
   function choixDe(jour) {
+    if (jour > aujourdhui) return null; // un choix enregistré pour un jour futur reste dans le lien, sans s'afficher
     if (choix[jour]) return choix[jour];
     if (jour < aujourdhui) {
       const ligne = ligneDe(jour);
       const o = optionsDuJour(ligne, jourDeLigne(jour))[hasard(jour)];
       choix[jour] = { espece: o.espece, couleur: o.couleur, surprise: true };
+      planifierSauvegarde(); // la surprise est gardée : elle ne changera plus
       return choix[jour];
     }
     return null;
@@ -286,6 +299,7 @@ export function demarrerApp(api) {
     const ligne = ligneDe(jour);
     const jl = jourDeLigne(jour);
     choix[jour] = { espece: option.espece, couleur: option.couleur, surprise: false };
+    sauver(choix);
     if (jl === 1) {
       poserScene(ligne, { animerVase: true });
     } else {
