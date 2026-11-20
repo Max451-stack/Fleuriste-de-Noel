@@ -20,12 +20,12 @@ export const ROLES = {
 
 export const JOURS = {
   // Ligne I (lot 1)
-  1: { ligne: 'I', lot: 1, role: 'vase', message: null, options: [{ espece: 'jarre', couleur: 1 }, { espece: 'potiche', couleur: 2 }, { espece: 'rond', couleur: 3 }] },
-  2: { ligne: 'I', lot: 1, role: 'vedette', message: null, options: [{ espece: 'dahlia', couleur: 1 }, { espece: 'anemone', couleur: 3 }, { espece: 'echinops', couleur: 2 }] },
-  3: { ligne: 'I', lot: 1, role: 'vedette', message: null, options: [{ espece: 'gomphrena', couleur: 0 }, { espece: 'hellebore', couleur: 3 }, { espece: 'scabieuse', couleur: 2 }] },
-  4: { ligne: 'I', lot: 1, role: 'vedette', message: null, options: [{ espece: 'dahlia', couleur: 3 }, { espece: 'anemone', couleur: 1 }, { espece: 'scabieuse', couleur: 0 }] },
-  5: { ligne: 'I', lot: 1, role: 'ligne', message: null, options: [{ espece: 'branche', couleur: 4 }, { espece: 'eremurus', couleur: 0 }, { espece: 'orchidee', couleur: 2 }] },
-  6: { ligne: 'I', lot: 1, role: 'folle', message: null, options: [{ espece: 'fritillaire', couleur: 2 }, { espece: 'fuchsia', couleur: 1 }, { espece: 'amarante', couleur: 4 }] },
+  1: { ligne: 'I', lot: 1, role: 'vase', message: 'UHJlbWllciBqb3VyLCBvbiBjb21tZW5jZSBwYXIgbGUgdmFzZS4gQXVjdW5lIHByZXNzaW9uLCBpbXBvc3NpYmxlIGRlIGZhaXJlIG1vY2hlLiBK4oCZYWkgdsOpcmlmacOpIPCfmIw=', options: [{ espece: 'jarre', couleur: 1 }, { espece: 'potiche', couleur: 2 }, { espece: 'rond', couleur: 3 }] },
+  2: { ligne: 'I', lot: 1, role: 'vedette', message: 'TWVyY3JlZGksIGpvdXIgZGUgbGEgcGlyZSBzw6lhbmNlIGRlIGxhIHNlbWFpbmUuIENvdXJhZ2UgcG91ciBsZXMgZmVudGVzIGJ1bGdhcmVzIPCfq6E=', options: [{ espece: 'dahlia', couleur: 1 }, { espece: 'anemone', couleur: 3 }, { espece: 'echinops', couleur: 2 }] },
+  3: { ligne: 'I', lot: 1, role: 'vedette', message: 'UGV0aXQgc2VjcmV0IDogbGUgbGFwaW4gZGV2YW50IGxhIHBvcnRlIGNhY2hlIHVuIHRhbGVudC4gSWwgZmF1dCBqdXN0ZSBpbnNpc3RlciB1biBwZXXigKYgdHJvaXMgZm9pcyDwn5GA', options: [{ espece: 'gomphrena', couleur: 0 }, { espece: 'hellebore', couleur: 3 }, { espece: 'scabieuse', couleur: 2 }] },
+  4: { ligne: 'I', lot: 1, role: 'vedette', message: 'VmVuZHJlZGkgc29pciA6IHNreXIgb3UgdGlyYW1pc3UgPyBMZSBjYWxlbmRyaWVyIG5lIGp1Z2UgcGFzLiBNb2kgdW4gcGV1IPCfmYQ=', options: [{ espece: 'dahlia', couleur: 3 }, { espece: 'anemone', couleur: 1 }, { espece: 'scabieuse', couleur: 0 }] },
+  5: { ligne: 'I', lot: 1, role: 'ligne', message: 'U2FtZWRpIGVuY29yZSBsZXZlciDDoCAxMGggw6AgY2UgcXVlIGplIHZvaXMg8J+ZhA==', options: [{ espece: 'branche', couleur: 4 }, { espece: 'eremurus', couleur: 0 }, { espece: 'orchidee', couleur: 2 }] },
+  6: { ligne: 'I', lot: 1, role: 'folle', message: 'UHJlbWllciB2YXNlIHRlcm1pbsOpLCBpbCBmaWxlIGRhbnMgbGEgdml0cmluZSDwn46JIEF1IGZpbmFsIMOnYSByZW5kIGJpZW4uIEVuZmluIGrigJllc3DDqHJlIPCfmKw=', options: [{ espece: 'fritillaire', couleur: 2 }, { espece: 'fuchsia', couleur: 1 }, { espece: 'amarante', couleur: 4 }] },
   // Ligne II (lot 2)
   7: { ligne: 'II', lot: 2, role: 'vase', message: null, options: [{ espece: 'jarre', couleur: 2 }, { espece: 'potiche', couleur: 0 }, { espece: 'rond', couleur: 1 }] },
   8: { ligne: 'II', lot: 2, role: 'vedette', message: null, options: [{ espece: 'dahlia', couleur: 2 }, { espece: 'nerine', couleur: 3 }, { espece: 'allium_schubertii', couleur: 0 }] },
