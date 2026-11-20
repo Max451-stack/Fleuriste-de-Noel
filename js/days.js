@@ -60,6 +60,11 @@ export const lotDuJour = (jour) => JOURS[jour]?.lot;
 // Jamais de tiroir cassé ou vide. Pour les lignes III et IV, peu d'espèces du lot 1 ont une couleur naturelle dans la palette :
 // certaines options sont hors catalogue (couleur non naturelle ou espèce non listée pour la ligne) : filet de sécurité seulement.
 export const MESSAGE_SUITE_ARRIVE = 'La suite arrive.';
+
+// Dernier lot publié : ses jours (et ceux des lots précédents) montrent leurs vraies options et leur mot du jour.
+// Écrit par `node tools/mots.mjs --lot N` en même temps que les mots ; ne pas le changer à la main. ?lot=N le remplace
+// pour les essais.
+export const LOT_PUBLIE = 1;
 export const OPTIONS_PAR_DEFAUT = {
   I: {
     vase: JOURS[1].options,

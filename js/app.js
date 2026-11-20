@@ -5,7 +5,7 @@
 // Étape 5 : les choix vivent dans le lien (js/sauvegarde.js). Étape 6 : « Copier mon lien » toujours à portée de doigt,
 // écran de bienvenue au premier lancement (ajout à l'écran d'accueil), mot du jour encodé dans js/days.js.
 
-import { JOURS as PLAN, NOMS_COULEURS, MESSAGE_SUITE_ARRIVE, ROLES } from './days.js';
+import { JOURS as PLAN, NOMS_COULEURS, MESSAGE_SUITE_ARRIVE, ROLES, LOT_PUBLIE } from './days.js';
 import { FLEURS, VASES_NOMS } from './flowers.js';
 import { PALETTES, VASES } from './palettes.js';
 import { optionsDuJour, elementsDuChoix, jourGlobal } from './composition.js';
@@ -53,7 +53,7 @@ const creer = (tag, classe, texte) => {
 export function demarrerApp(api) {
   const params = new URLSearchParams(location.search);
   const aujourdhui = jourDuJour(params);
-  const lotPublie = Number(params.get('lot')) || 1;
+  const lotPublie = Number(params.get('lot')) || LOT_PUBLIE; // lot publié (js/days.js) ; ?lot=N pour les essais
   // Choix restaurés depuis le lien (prioritaire) ou la copie locale ; jour -> { espece, couleur, surprise }.
   const { choix, source } = restaurer();
   let sauvegardePrevue = false;
