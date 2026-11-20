@@ -20,6 +20,10 @@
 </script>
 </head>
 <body>
+<!-- Établi (?etabli=1) : décor peint derrière la scène 3D (fenêtre de nuit sur le mur de l'atelier). -->
+<div id="etabli-decor" class="etabli-decor" hidden aria-hidden="true">
+  <div class="etabli-fenetre"><i></i><i></i><i></i><i></i></div>
+</div>
 <div id="scene"></div>
 <div class="couche rayon"></div>
 <div class="couche vignette"></div>
@@ -110,6 +114,36 @@
     <textarea id="lien-texte" class="lien-texte" readonly rows="3" aria-label="Ton lien"></textarea>
     <button id="lien-fermer" class="bouton principal" type="button">Fermer</button>
   </div>
+</section>
+
+<!-- L'établi des bouquets (?etabli=1, docs/etabli.md) : le vase de la semaine et ses 6 étiquettes. Rempli par js/etabli.js. -->
+<section id="etabli" class="etabli" hidden aria-label="L’établi des bouquets">
+  <header class="etabli-entete">
+    <button id="etabli-retour" class="etabli-icone" type="button" aria-label="Retour à la maison"><svg class="icone" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12.5 4 L6.5 10 L12.5 16"/></svg></button>
+    <div class="etabli-titre">
+      <h1 id="etabli-semaine"></h1>
+      <p id="etabli-sous-titre"></p>
+    </div>
+    <button id="etabli-precedente" class="etabli-icone" type="button" aria-label="Semaine précédente"><svg class="icone" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5 L7 10 L12 15"/></svg></button>
+    <button id="etabli-suivante" class="etabli-icone" type="button" aria-label="Semaine suivante"><svg class="icone" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M8 5 L13 10 L8 15"/></svg></button>
+  </header>
+  <div class="etabli-scene">
+    <button id="etabli-lien" class="tiroir-lien etabli-lien" type="button" aria-label="Copier mon lien" title="Copier mon lien"><svg class="icone" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1.2 1.2"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1.2-1.2"/></svg></button>
+    <span id="etabli-nom-vase" class="etabli-nom-vase"></span>
+  </div>
+  <div class="etabli-table">
+    <div class="etabli-fil">
+      <svg class="etabli-ficelle" viewBox="0 0 390 40" preserveAspectRatio="none" aria-hidden="true"><path d="M-4 6 Q195 34 394 6"/></svg>
+      <div id="etabli-etiquettes" class="etabli-etiquettes"></div>
+    </div>
+    <p id="etabli-statut" class="etabli-statut" role="status"></p>
+  </div>
+  <nav class="etabli-barre" aria-label="Revenir en arrière">
+    <button id="etabli-defaire" class="etabli-bouton" type="button" aria-disabled="true"><svg class="icone" viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4 L3 8 L7 12"/><path d="M3 8 H12 A5 5 0 0 1 12 18 H9"/></svg>Défaire</button>
+    <div id="etabli-refaire" class="etabli-refaire"></div>
+  </nav>
+  <div id="etabli-toast" class="etabli-toast" role="status" hidden></div>
+  <section id="etabli-feuille" class="etabli-feuille" hidden aria-labelledby="etabli-feuille-titre"></section>
 </section>
 
 <div id="ips" class="ips" hidden></div>

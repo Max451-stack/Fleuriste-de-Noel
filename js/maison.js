@@ -581,7 +581,7 @@ export function construireMaison({ etats = etatsDemo(8), graine = 7, ferme = fal
     solides.push(poser(sphere(0.011, COUL.baie, 6, 5), x - 0.035, yc - FH / 2 + 0.065, z + 0.08));
     solides.push(poser(sphere(0.011, COUL.baie, 6, 5), x + 0.05, yc - FH / 2 + 0.07, z + 0.078));
     // La fleur choisie (jour passé, ou jour du jour une fois choisi), un ruban de sa couleur, ✦ si surprise.
-    const avecFleur = e.etat === 'passe' || (e.etat === 'jour' && Boolean(e.espece));
+    const avecFleur = (e.etat === 'passe' && !e.vide) || (e.etat === 'jour' && Boolean(e.espece));
     if (avecFleur) {
       const cf = e.couleur || PALETTES[e.ligne].couleurs[1];
       const yBac = yc - FH / 2 + 0.055; // dessus de la jardinière

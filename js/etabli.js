@@ -1,0 +1,455 @@
+// L'établi des bouquets (?etabli=1, cahier des charges : docs/etabli.md, direction A de la maquette du 19 novembre).
+// Le vase de la semaine en grand (la scène 3D du tiroir, cadrée dans le haut de l'écran) et ses 6 jours en étiquettes
+// kraft sur une ficelle. Toucher une étiquette ouvre la feuille du jour : toucher une carte ESSAIE la fleur dans le
+// bouquet 3D (sans sauvegarder) ; « Mettre dans le vase » pose et sauvegarde, puis montre la fiche et le mot du jour.
+// « Défaire » annule le dernier geste de la session ; « Refaire le vase » vide les jours ouverts de la semaine (avec
+// confirmation et « Annuler »). Rien de nouveau dans la sauvegarde : un jour vidé reste « à choisir » le temps de la
+// session (ensemble `vides` de js/app.js) ; au rechargement, la logique existante lui redonne un élément surprise.
+
+const LIGNES = ['I', 'II', 'III', 'IV'];
+const ROT = [-4, 3, -2, 4, -3, 2]; // inclinaison des étiquettes (degrés), comme la maquette
+const ROLE_COURT = { vase: 'le vase', vedette: 'une grappe de fleurs', ligne: 'la ligne qui donne l’élan', folle: 'la touche folle' };
+const ZOOM_PAR_HAUTEUR = 1.42; // zoom de la caméra par fraction d'écran laissée au vase (réglé à l'œil)
+const DESCENTE = 0.05; // l'îlot descend un peu : sa roche passe derrière le bord de la table, il a l'air posé dessus
+// Nom court sur une étiquette (6 colonnes étroites) : sans les noms entre parenthèses ni le cultivar.
+const NOM_ETIQUETTE = { allium_schubertii: 'Allium', fritillaire: 'Fritillaire', amarante: 'Amarante', protea: 'Protéa', lanterne: 'Lanterne chinoise' };
+// Césure française des mots longs des noms (traits d'union conditionnels : le trait n'apparaît que si le mot est coupé).
+const CESURE = Object.fromEntries(Object.entries({
+  Anémone: 'Ané-mone', Hellébore: 'Hel-lé-bore', Eremurus: 'Ere-mu-rus', Échinops: 'Échi-nops', Gomphrena: 'Gom-phre-na',
+  Scabieuse: 'Sca-bieuse', Leucospermum: 'Leu-co-sper-mum', Gloriosa: 'Glo-rio-sa', Branche: 'Bran-che', bourgeons: 'bour-geons',
+  "d'orchidée": "d'or-chi-dée", kangourou: 'kan-gou-rou', Héliconia: 'Hé-li-co-nia', Fritillaire: 'Fri-til-laire', Fuchsia: 'Fuch-sia',
+  Amarante: 'Ama-rante', Népenthès: 'Né-pen-thès', Lanterne: 'Lan-terne', chinoise: 'chi-noise', Potiche: 'Po-tiche', Nérine: 'Né-rine',
+}).map(([mot, coupe]) => [mot, coupe.replace(/-/g, '­')]));
+const couper = (texte) => texte.split(' ').map((m) => CESURE[m] || m).join(' ');
+const DUREE_TOAST = 4000;
+
+export function creerEtabli(app) {
+  const { api, el, creer, aujourdhui, choix, vides } = app;
+  const racine = el('etabli');
+  const decor = el('etabli-decor');
+  const reduit = app.calme || Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+  racine.classList.toggle('calme', reduit);
+  // Variantes d'essai pour les planches (&ev=b|c|d) ; sans paramètre, la version retenue.
+  const variante = new URLSearchParams(location.search).get('ev');
+  if (/^[a-z]$/.test(variante || '')) for (const n of [racine, decor]) n.classList.add(`variante-${variante}`);
+  const barre = new URLSearchParams(location.search).get('eb'); // planche E3 (&eb=b|c|d)
+  if (/^[a-z]$/.test(barre || '')) racine.classList.add(`barre-${barre}`);
+
+  let ligne = 'I';
+  let visible = false;
+  let feuille = null; // { jour, options, essai: indice | null, actuel: indice | -1, vue: 'options' | 'fiche', enEssai }
+  let confirmer = false;
+  let minuteurToast = 0;
+  const pile = []; // gestes de la session : { ligne, avant: { jour: { c, vide } } }
+
+  const jourDe = (l, jl) => app.jourGlobal(l, jl);
+  const joursDe = (l) => [1, 2, 3, 4, 5, 6].map((jl) => jourDe(l, jl));
+  const semaineOuverte = (l) => aujourdhui >= 1 && jourDe(l, 1) <= aujourdhui;
+  const numero = (l) => LIGNES.indexOf(l) + 1;
+  const nomDe = (jl, c) => (jl === 1 ? app.VASES_NOMS[c.espece] : app.FLEURS[c.espece]?.nom) || c.espece;
+  const nomCourt = (jl, c) => NOM_ETIQUETTE[c.espece] || nomDe(jl, c).replace(/\s*\(.*\)\s*$/, '').replace(/\s*'[^']*'/g, '');
+
+  // ---------- État d'une étiquette ----------
+  function etat(jour) {
+    if (aujourdhui === 0 || jour > aujourdhui) return { cle: 'futur' };
+    if (vides.has(jour)) return { cle: 'a-choisir' };
+    const c = app.choixDe(jour);
+    if (c) return { cle: c.surprise ? 'surprise' : 'choisi', c };
+    return { cle: jour === aujourdhui ? 'a-toi' : 'a-choisir' };
+  }
+
+  // ---------- Scène 3D ----------
+  // Cadre le vase dans la zone libre entre l'en-tête et la table (la feuille, 50 % au plus, ne la recouvre jamais).
+  function cadrer() {
+    if (!visible) return;
+    const H = window.innerHeight;
+    const haut = racine.querySelector('.etabli-entete').getBoundingClientRect().bottom;
+    const bas = racine.querySelector('.etabli-table').getBoundingClientRect().top;
+    api.cadrer({ zoom: ((bas - haut) / H) * ZOOM_PAR_HAUTEUR, decal: 0.5 - (haut + bas) / 2 / H - DESCENTE });
+  }
+
+  // Vase affiché : celui de la semaine ; s'il a été vidé alors que des fleurs sont là (ou qu'on en essaie une),
+  // un vase provisoire (la première option du jour 1) pour que le bouquet reste visible.
+  const vaseProvisoire = (l) => app.optionsDuJour(l, 1)[0].espece;
+
+  function composer(essai = null) {
+    if (essai) {
+      const jl = app.jourDeLigne(essai.jour);
+      const base = app.elementsDe(ligne, essai.jour);
+      if (jl === 1) {
+        api.composer({ ligne, vase: essai.option.espece, elements: base, animerVase: !reduit, repere: true, repereVase: true });
+      } else {
+        const nouveaux = app.elementsDuChoix(ligne, jl, essai.option);
+        const vase = app.vaseDe(ligne) || vaseProvisoire(ligne);
+        api.composer({ ligne, vase, elements: base, nouveaux: reduit ? [] : nouveaux, repereFixe: reduit ? nouveaux : [], repere: true });
+      }
+      return;
+    }
+    const elements = app.elementsDe(ligne);
+    const vase = app.vaseDe(ligne) || (elements.length ? vaseProvisoire(ligne) : null);
+    api.composer({ ligne, vase, elements });
+  }
+
+  // ---------- En-tête, étiquettes, statut, barre ----------
+  function dessinerEntete() {
+    const j1 = jourDe(ligne, 1);
+    el('etabli-semaine').textContent = `Semaine ${numero(ligne)}`;
+    el('etabli-sous-titre').textContent = `${app.NOMS_LIGNES[ligne]} · ${j1} – ${j1 + 5} déc.`;
+    el('etabli-nom-vase').textContent = `Vase ${ligne}`;
+    const i = LIGNES.indexOf(ligne);
+    el('etabli-precedente').setAttribute('aria-disabled', String(!(i > 0 && semaineOuverte(LIGNES[i - 1]))));
+    el('etabli-suivante').setAttribute('aria-disabled', String(!(i < 3 && semaineOuverte(LIGNES[i + 1]))));
+  }
+
+  function dessinerEtiquettes() {
+    const zone = el('etabli-etiquettes');
+    zone.replaceChildren();
+    joursDe(ligne).forEach((jour, n) => {
+      const jl = n + 1;
+      const s = etat(jour);
+      const b = creer('button', `etiquette ${s.cle === 'surprise' ? 'choisi' : s.cle}`);
+      b.type = 'button';
+      if (jour === aujourdhui) b.classList.add('du-jour');
+      if (feuille?.jour === jour) b.classList.add('ouverte');
+      // Les trous suivent la ficelle qui s'affaisse au milieu ; balancement décalé d'une étiquette à l'autre.
+      const t = (n + 0.5) / 6;
+      b.style.setProperty('--rot', `${ROT[n]}deg`);
+      b.style.setProperty('--chute', `${(56 * t * (1 - t) - 4.6).toFixed(1)}px`);
+      b.style.setProperty('--retard', `${(-n * 0.83).toFixed(2)}s`);
+      const point = creer('span', 'etiquette-point');
+      let texte;
+      let aria;
+      if (s.cle === 'futur') {
+        texte = `le ${jour}`;
+        aria = `${jour} décembre, s’ouvre plus tard`;
+      } else if (s.c) {
+        const teinte = app.hex(ligne, s.c.couleur);
+        point.style.background = teinte;
+        if (s.c.surprise) {
+          point.textContent = '✦';
+          // ✦ en encre foncée sur une pastille claire (crème, blanc, rose pâle), sinon il disparaît.
+          const n = parseInt(teinte.slice(1), 16);
+          const clair = 0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255) > 170;
+          if (clair) Object.assign(point.style, { color: '#3A2416', textShadow: 'none' });
+        }
+        texte = nomCourt(jl, s.c);
+        aria = `${jour} décembre : ${nomDe(jl, s.c)}${s.c.surprise ? ' (élément surprise)' : ''}, toucher pour changer`;
+      } else if (s.cle === 'a-toi') {
+        texte = 'à toi';
+        aria = `Aujourd’hui, ${jour} décembre : choisir ${ROLE_COURT[app.ROLE[jl]]}`;
+      } else {
+        texte = 'à choisir';
+        aria = `${jour} décembre : à choisir`;
+      }
+      // Mots longs : césure française ; un mot inconnu de la table rapetisse un peu plutôt que d'être coupé n'importe où.
+      texte = couper(texte);
+      const long = Math.max(...texte.split(/[\s-]/).map((m) => (m.includes('­') ? 0 : m.length)));
+      if (long > 7) b.style.setProperty('--taille-nom', `${Math.max(9, (11.2 * 7) / long).toFixed(1)}px`);
+      b.append(creer('span', 'etiquette-num', String(jour)), point, creer('span', 'etiquette-texte', texte));
+      b.setAttribute('aria-label', aria);
+      b.addEventListener('click', () => ouvrirFeuille(jour));
+      zone.appendChild(b);
+    });
+    dessinerStatut();
+  }
+
+  function dessinerStatut() {
+    const jours = joursDe(ligne);
+    const etats = jours.map(etat);
+    const n = etats.filter((s) => s.c).length;
+    let texte;
+    if (n === 6) texte = 'Le vase de la semaine est complet.';
+    else {
+      const prochain = jours.find((j) => j > aujourdhui);
+      const suite = etats.some((s) => s.cle === 'a-toi') ? 'touche celle du jour'
+        : etats.some((s) => s.cle === 'a-choisir') ? 'touche une étiquette pour choisir'
+        : prochain ? `la suivante s’ouvre le ${prochain} décembre` : '';
+      texte = n === 0 ? (etats.some((s) => s.cle !== 'futur') ? 'Touche une étiquette pour composer le vase' : '') : `${n} étiquette${n > 1 ? 's' : ''} sur 6${suite ? ` · ${suite}` : ''}`;
+    }
+    el('etabli-statut').textContent = app.typo(texte);
+  }
+
+  function majBarre() {
+    el('etabli-defaire').setAttribute('aria-disabled', String(pile.length === 0));
+    const zone = el('etabli-refaire');
+    zone.replaceChildren();
+    if (confirmer) {
+      const oui = creer('button', 'etabli-bouton danger-plein', 'Oui');
+      const non = creer('button', 'etabli-bouton', 'Non');
+      oui.type = 'button';
+      non.type = 'button';
+      non.style.minHeight = '44px';
+      oui.addEventListener('click', refaire);
+      non.addEventListener('click', () => { confirmer = false; majBarre(); });
+      zone.append(creer('span', 'question', 'Tout reprendre ?'), oui, non);
+      oui.focus({ preventScroll: true });
+    } else {
+      const b = creer('button', 'etabli-bouton danger', 'Refaire le vase');
+      b.type = 'button';
+      const rienAVider = joursDe(ligne).every((j) => j > aujourdhui || vides.has(j));
+      b.setAttribute('aria-disabled', String(rienAVider));
+      b.addEventListener('click', () => {
+        if (b.getAttribute('aria-disabled') === 'true') return;
+        confirmer = true;
+        majBarre();
+      });
+      zone.appendChild(b);
+    }
+  }
+
+  function toutDessiner() {
+    dessinerEntete();
+    dessinerEtiquettes();
+    majBarre();
+  }
+
+  // ---------- Petit message en bas (avec « Annuler » pour « Refaire le vase ») ----------
+  function toast(texte, annuler = false) {
+    const t = el('etabli-toast');
+    clearTimeout(minuteurToast);
+    t.replaceChildren(creer('span', null, texte));
+    if (annuler) {
+      const b = creer('button', null, 'Annuler');
+      b.type = 'button';
+      b.addEventListener('click', () => { masquerToast(); defaire(); });
+      t.appendChild(b);
+    }
+    t.hidden = false;
+    minuteurToast = setTimeout(masquerToast, annuler ? DUREE_TOAST : 2200);
+  }
+  function masquerToast() {
+    clearTimeout(minuteurToast);
+    el('etabli-toast').hidden = true;
+  }
+
+  // ---------- La feuille du jour ----------
+  function ouvrirFeuille(jour) {
+    const s = etat(jour);
+    if (s.cle === 'futur') {
+      app.bulle(aujourdhui === 0 ? 'Les étiquettes s’ouvrent à partir du 1er décembre.' : `Cette étiquette s’ouvre le ${jour} décembre.`);
+      return;
+    }
+    if (feuille?.enEssai) composer();
+    confirmer = false;
+    majBarre();
+    masquerToast();
+    const jl = app.jourDeLigne(jour);
+    const options = app.optionsDuJour(ligne, jl);
+    const c = s.c || null;
+    const actuel = c ? options.findIndex((o) => o.espece === c.espece && o.couleur === c.couleur) : -1;
+    feuille = { jour, options, essai: actuel >= 0 ? actuel : null, actuel, vue: 'options', enEssai: false };
+    dessinerFeuille();
+    dessinerEtiquettes();
+  }
+
+  function fermerFeuille() {
+    if (!feuille) return;
+    if (feuille.enEssai) composer(); // le bouquet redevient celui d'avant l'essai
+    feuille = null;
+    el('etabli-feuille').hidden = true;
+    dessinerEtiquettes();
+  }
+
+  function essayer(i) {
+    feuille.essai = i;
+    if (i === feuille.actuel) {
+      if (feuille.enEssai) composer();
+      feuille.enEssai = false;
+    } else {
+      const o = feuille.options[i];
+      composer({ jour: feuille.jour, option: { espece: o.espece, couleur: o.couleur, hex: o.hex } });
+      feuille.enEssai = true;
+    }
+    majCartes();
+  }
+
+  function majCartes() {
+    const f = el('etabli-feuille');
+    f.querySelectorAll('.carte').forEach((carte, i) => {
+      carte.classList.toggle('actif', i === feuille.essai);
+      carte.setAttribute('aria-pressed', String(i === feuille.essai));
+    });
+    const b = f.querySelector('.principal');
+    if (!b) return;
+    const deja = feuille.essai !== null && feuille.essai === feuille.actuel;
+    b.textContent = deja ? 'Revoir sa fiche' : 'Mettre dans le vase';
+    b.setAttribute('aria-disabled', String(feuille.essai === null));
+  }
+
+  function dessinerFeuille() {
+    const f = el('etabli-feuille');
+    f.replaceChildren(creer('span', 'poignee'));
+    f.hidden = false;
+    const { jour } = feuille;
+    const jl = app.jourDeLigne(jour);
+    const role = app.ROLE[jl];
+    const titre = creer('h2', null, `${jour} décembre · ${ROLE_COURT[role]}`);
+    titre.id = 'etabli-feuille-titre';
+    f.appendChild(titre);
+    const rang = creer('div', 'rang');
+    if (feuille.vue === 'fiche') {
+      f.appendChild(app.ficheDe(jour));
+      const changer = creer('button', 'etabli-bouton', 'Changer');
+      const fermer = creer('button', 'etabli-bouton principal', 'Fermer');
+      changer.type = 'button';
+      fermer.type = 'button';
+      changer.addEventListener('click', () => { feuille.vue = 'options'; dessinerFeuille(); });
+      fermer.addEventListener('click', fermerFeuille);
+      rang.append(changer, fermer);
+      f.appendChild(rang);
+      return;
+    }
+    const c = etat(jour).c;
+    if (c?.surprise) f.appendChild(creer('p', 'note-surprise', app.typo('✦ Élément surprise : tu peux le remplacer par un de ces trois.')));
+    if (app.PLAN[jour].lot > app.lotPublie) f.appendChild(creer('p', 'note-suite', app.MESSAGE_SUITE_ARRIVE));
+    f.appendChild(creer('p', 'aide', jl === 1 ? 'Touche un vase pour l’essayer, juste au-dessus.' : 'Touche une fleur pour l’essayer dans le vase, juste au-dessus.'));
+    const cartes = creer('div', 'cartes');
+    feuille.options.forEach((o, i) => {
+      const carte = creer('button', 'carte');
+      carte.type = 'button';
+      const img = creer('img', 'carte-apercu');
+      img.alt = '';
+      img.width = 96;
+      img.height = 96;
+      const col = creer('span', 'carte-couleur');
+      col.append(app.pastille(o.hex), document.createTextNode(o.nomCouleur));
+      carte.append(img, creer('span', 'carte-nom', o.nom), col);
+      carte.addEventListener('click', () => essayer(i));
+      cartes.appendChild(carte);
+      const jourVu = jour;
+      setTimeout(() => {
+        if (feuille?.jour !== jourVu || !visible) return;
+        img.src = api.apercu(o.espece, o.hex, role);
+      }, 40 + i * 60);
+    });
+    f.appendChild(cartes);
+    const fermer = creer('button', 'etabli-bouton', 'Fermer');
+    const poserB = creer('button', 'etabli-bouton principal', 'Mettre dans le vase');
+    fermer.type = 'button';
+    poserB.type = 'button';
+    fermer.addEventListener('click', fermerFeuille);
+    poserB.addEventListener('click', () => {
+      if (poserB.getAttribute('aria-disabled') === 'true') return;
+      if (feuille.essai === feuille.actuel) {
+        feuille.vue = 'fiche';
+        dessinerFeuille();
+      } else poser();
+    });
+    rang.append(fermer, poserB);
+    f.appendChild(rang);
+    majCartes();
+  }
+
+  // ---------- Gestes : poser, défaire, refaire ----------
+  const instantane = (jours) => Object.fromEntries(jours.map((j) => [j, { c: choix[j] ? { ...choix[j] } : null, vide: vides.has(j) }]));
+  function restaurer(avant) {
+    for (const [j, v] of Object.entries(avant)) {
+      const jour = Number(j);
+      if (v.c) choix[jour] = { ...v.c };
+      else delete choix[jour];
+      if (v.vide) vides.add(jour);
+      else vides.delete(jour);
+    }
+  }
+
+  function poser() {
+    const { jour, essai, options } = feuille;
+    const o = options[essai];
+    const etaitComplet = app.ligneComplete(ligne);
+    pile.push({ ligne, avant: instantane([jour]) });
+    choix[jour] = { espece: o.espece, couleur: o.couleur, surprise: false };
+    vides.delete(jour);
+    app.sauver();
+    composer(); // même disposition, sans le repère
+    feuille.actuel = essai;
+    feuille.enEssai = false;
+    feuille.vue = 'fiche';
+    dessinerFeuille();
+    dessinerEtiquettes();
+    majBarre();
+    if (!etaitComplet && app.ligneComplete(ligne) && app.jourDeLigne(jour) >= 2) setTimeout(() => visible && api.celebrer(), 700);
+  }
+
+  function defaire() {
+    const g = pile.pop();
+    if (!g) return;
+    restaurer(g.avant);
+    app.sauver();
+    feuille = null;
+    el('etabli-feuille').hidden = true;
+    confirmer = false;
+    ligne = g.ligne;
+    toutDessiner();
+    composer();
+    toast('Retour en arrière');
+  }
+
+  function refaire() {
+    const jours = joursDe(ligne).filter((j) => j <= aujourdhui);
+    pile.push({ ligne, avant: instantane(jours) });
+    for (const j of jours) {
+      delete choix[j];
+      vides.add(j);
+    }
+    app.sauver();
+    confirmer = false;
+    feuille = null;
+    el('etabli-feuille').hidden = true;
+    toutDessiner();
+    composer();
+    toast('Vase vidé', true);
+  }
+
+  function changerSemaine(sens) {
+    const i = LIGNES.indexOf(ligne) + sens;
+    if (i < 0 || i > 3 || !semaineOuverte(LIGNES[i])) return;
+    if (feuille) {
+      feuille = null;
+      el('etabli-feuille').hidden = true;
+    }
+    ligne = LIGNES[i];
+    confirmer = false;
+    masquerToast();
+    toutDessiner();
+    composer();
+    const zone = el('etabli-etiquettes');
+    if (!reduit) zone.animate([{ opacity: 0, translate: `${sens * 24}px 0` }, { opacity: 1, translate: '0 0' }], { duration: 260, easing: 'ease-out' });
+  }
+
+  // ---------- Événements ----------
+  el('etabli-retour').addEventListener('click', () => app.montrerAccueil());
+  el('etabli-precedente').addEventListener('click', () => changerSemaine(-1));
+  el('etabli-suivante').addEventListener('click', () => changerSemaine(1));
+  el('etabli-defaire').addEventListener('click', () => { if (pile.length) defaire(); });
+  window.addEventListener('resize', cadrer);
+
+  return {
+    // Ouvre l'établi d'une semaine, avec la feuille d'un jour déjà ouverte si `jour` est donné.
+    ouvrir(l, jour = 0) {
+      ligne = l;
+      visible = true;
+      feuille = null;
+      confirmer = false;
+      racine.hidden = false;
+      decor.hidden = false;
+      el('etabli-feuille').hidden = true;
+      masquerToast();
+      api.afficherScene(true);
+      toutDessiner();
+      cadrer();
+      composer();
+      if (jour && etat(jour).cle !== 'futur') ouvrirFeuille(jour);
+    },
+    cacher() {
+      visible = false;
+      feuille = null;
+      racine.hidden = true;
+      decor.hidden = true;
+      masquerToast();
+    },
+    get visible() {
+      return visible;
+    },
+    semaineOuverte,
+  };
+}

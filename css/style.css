@@ -411,3 +411,143 @@ body.app .titre, body.app .actions { display: none; }
 .feuille-carte:focus { outline: none; }
 .feuille .bouton:focus-visible, .tiroir-lien:focus-visible, .maison-lien:focus-visible { outline: 3px solid rgba(201, 162, 117, 0.85); outline-offset: 2px; }
 .lien-texte:focus { outline: 2px solid rgba(201, 162, 117, 0.85); outline-offset: 1px; }
+
+/* ---------- L'établi des bouquets (?etabli=1, docs/etabli.md) ---------- */
+.etabli {
+  --bois: #74492D; --bois-clair: #8A5E3C; --bois-arete: #A8744A; --kraft: #D8B47E; --or: #E0A030; --encre-forte: #3A2416; --creme-claire: #F6EEDF;
+  --haut-entete: 64px; --bas-scene: 50dvh;
+  position: fixed; inset: 0; z-index: 6; display: flex; flex-direction: column; pointer-events: none; color: var(--encre);
+}
+@supports not (height: 1dvh) { .etabli { --bas-scene: 50vh; } }
+.etabli[hidden] { display: none; }
+.etabli button { font: inherit; }
+.etabli .icone { flex: none; }
+.etabli-entete {
+  flex: none; height: calc(var(--haut-entete) + env(safe-area-inset-top)); box-sizing: border-box; display: flex; align-items: center; gap: 2px;
+  padding: env(safe-area-inset-top) 6px 0; pointer-events: auto;
+}
+.etabli-icone {
+  flex: none; width: 44px; height: 44px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 12px;
+  background: transparent; color: var(--encre); cursor: pointer;
+}
+.etabli-icone:active { background: rgba(110, 74, 46, 0.12); }
+.etabli-icone[aria-disabled="true"] { opacity: 0.28; cursor: default; }
+.etabli-titre { flex: 1 1 auto; min-width: 0; text-align: center; }
+.etabli-titre h1 { margin: 0; font-size: 1.2rem; font-weight: 700; line-height: 1.15; }
+.etabli-titre p { margin: 2px 0 0; font-size: 0.8rem; color: #6B4A2E; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.etabli-scene { flex: none; position: relative; height: calc(var(--bas-scene) - var(--haut-entete) - env(safe-area-inset-top)); }
+.etabli-lien { position: absolute; left: 12px; top: 4px; }
+.etabli-nom-vase {
+  position: absolute; left: 22px; bottom: 26px; padding: 3px 9px; border-radius: 4px; background: #E9D5B0; color: var(--encre-forte);
+  font-size: 0.85rem; font-weight: 700; transform: rotate(-5deg); box-shadow: 0 2px 0 rgba(58, 36, 22, 0.18);
+}
+.etabli-nom-vase:empty { display: none; }
+.etabli-table {
+  flex: 1 1 auto; min-height: 0; position: relative; display: flex; flex-direction: column; justify-content: center; gap: 12px;
+  padding: 0 10px 10px; pointer-events: auto; color: var(--creme-claire);
+  background: linear-gradient(180deg, var(--bois-clair) 0, var(--bois-clair) 14px, var(--bois) 14px, color-mix(in srgb, var(--bois) 88%, black) 100%);
+  border-top: 5px solid var(--bois-arete); box-shadow: 0 -6px 14px rgba(60, 30, 14, 0.18);
+}
+.etabli-table::before {
+  content: ''; position: absolute; inset: 14px 0 0; pointer-events: none; opacity: 0.35;
+  background: repeating-linear-gradient(178deg, rgba(255, 220, 170, 0.07) 0 2px, transparent 2px 19px), repeating-linear-gradient(181deg, rgba(40, 20, 8, 0.12) 0 1px, transparent 1px 31px);
+}
+/* La ficelle passe par les trous des étiquettes (même courbe que leur décalage --chute, voir js/etabli.js). */
+.etabli-fil { position: relative; }
+.etabli-ficelle { position: absolute; top: 21.9px; left: -10px; width: calc(100% + 20px); height: 40px; overflow: visible; }
+.etabli-ficelle path { fill: none; stroke: #D9C49A; stroke-width: 2; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.etabli-etiquettes { position: relative; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; padding-top: 24px; }
+.etiquette {
+  position: relative; display: flex; flex-direction: column; align-items: center; gap: 5px; min-width: 0; min-height: 112px;
+  padding: 15px 2px 8px; box-sizing: border-box; border-radius: 6px 6px 10px 10px; border: 1px solid rgba(58, 36, 22, 0.25);
+  background: var(--kraft); color: var(--encre-forte); cursor: pointer; box-shadow: 0 4px 0 rgba(0, 0, 0, 0.18);
+  translate: 0 var(--chute, 0px); rotate: var(--rot, 0deg); transform-origin: 50% 6px;
+  animation: etiquette-balance 5.2s ease-in-out var(--retard, 0s) infinite;
+}
+.etiquette::before { content: ''; position: absolute; top: 5px; left: 50%; width: 7px; height: 7px; margin-left: -3.5px; border-radius: 50%; background: var(--bois); box-shadow: inset 0 1px 1px rgba(0, 0, 0, 0.4); }
+.etiquette:active { scale: 0.96; }
+@keyframes etiquette-balance { 0%, 100% { rotate: var(--rot, 0deg); } 50% { rotate: calc(var(--rot, 0deg) + 1.6deg); } }
+.etiquette-num { font-size: 1.2rem; font-weight: 700; line-height: 1.05; }
+.etiquette-point { flex: none; width: 16px; height: 16px; box-sizing: border-box; border-radius: 50%; border: 1px solid rgba(40, 24, 12, 0.35); display: grid; place-items: center; font-size: 10px; line-height: 1; color: #FFF8E6; text-shadow: 0 0 2px rgba(40, 24, 12, 0.7); }
+.etiquette-texte { font-size: var(--taille-nom, 0.7rem); line-height: 1.2; text-align: center; font-weight: 600; max-width: 100%; overflow-wrap: break-word; hyphens: manual; }
+.etiquette.du-jour { border: 2.5px solid var(--or); box-shadow: 0 4px 0 rgba(0, 0, 0, 0.18), 0 0 0 3px rgba(224, 160, 48, 0.25); }
+.etiquette.a-toi { background: #FFF3D6; }
+.etiquette.a-toi .etiquette-point { background: var(--or); border: 0; }
+.etiquette.a-toi .etiquette-texte { font-weight: 700; }
+.etiquette.a-choisir { background: #EADBC0; border: 1.5px dashed #9A7444; }
+.etiquette.a-choisir .etiquette-point { background: transparent; border: 1.5px dashed #9A7444; }
+.etiquette.futur { background: #B99A6C; cursor: default; }
+.etiquette.futur .etiquette-point { background: transparent; border: 1.5px dashed var(--encre-forte); opacity: 0.6; }
+.etiquette.futur .etiquette-texte { font-weight: 500; }
+.etiquette.ouverte { outline: 3px solid rgba(255, 236, 190, 0.9); outline-offset: 2px; }
+.etabli-statut { position: relative; margin: 0; text-align: center; font-size: 0.85rem; color: var(--creme-claire); text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35); }
+.etabli-barre {
+  flex: none; display: flex; align-items: center; justify-content: space-between; gap: 10px; box-sizing: border-box;
+  min-height: 80px; padding: 8px 14px max(12px, env(safe-area-inset-bottom)); background: var(--creme-claire); border-top: 1px solid #E2CFAE; pointer-events: auto;
+}
+.etabli-bouton {
+  display: inline-flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 14px; border-radius: 12px; cursor: pointer;
+  border: 1.5px solid var(--encre); background: #FFFDF8; color: var(--encre); font-size: 0.92rem; font-weight: 600;
+}
+.etabli-bouton[aria-disabled="true"] { opacity: 0.4; cursor: default; }
+.etabli-bouton.danger { border-color: #9C3A2E; color: #9C3A2E; }
+.etabli-bouton.danger-plein { border-color: #9C3A2E; background: #9C3A2E; color: #FFFDF8; min-height: 44px; padding: 0 14px; }
+.etabli-bouton:active:not([aria-disabled="true"]) { scale: 0.97; }
+.etabli-refaire { display: flex; align-items: center; gap: 6px; }
+.etabli-refaire .question { font-size: 0.88rem; font-weight: 600; white-space: nowrap; }
+.etabli-toast {
+  position: absolute; left: 50%; bottom: calc(96px + env(safe-area-inset-bottom)); translate: -50% 0; z-index: 4; display: flex; align-items: center; gap: 12px;
+  max-width: calc(100vw - 32px); padding: 9px 10px 9px 16px; border-radius: 999px; background: var(--encre-forte); color: var(--creme-claire);
+  font-size: 0.88rem; white-space: nowrap; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25); pointer-events: auto;
+}
+.etabli-toast[hidden] { display: none; }
+.etabli-toast button { min-height: 36px; padding: 0 12px; border: 0; border-radius: 999px; background: var(--creme-claire); color: var(--encre-forte); font-weight: 700; cursor: pointer; }
+.etabli-feuille {
+  position: absolute; left: 0; right: 0; bottom: 0; z-index: 5; max-height: 50dvh; overflow-y: auto; overscroll-behavior: contain;
+  display: flex; flex-direction: column; gap: 10px; box-sizing: border-box; padding: 8px 16px max(16px, env(safe-area-inset-bottom));
+  border-radius: 24px 24px 0 0; background: #FBF4E6; box-shadow: 0 -10px 30px rgba(40, 24, 12, 0.28); pointer-events: auto;
+  animation: feuille-monte 0.26s cubic-bezier(0.2, 0.8, 0.3, 1);
+}
+@supports not (height: 1dvh) { .etabli-feuille { max-height: 50vh; } }
+.etabli-feuille[hidden] { display: none; }
+@keyframes feuille-monte { from { translate: 0 40px; opacity: 0; } to { translate: 0 0; opacity: 1; } }
+.etabli-feuille .poignee { align-self: center; flex: none; width: 44px; height: 5px; border-radius: 999px; background: #D9C3A0; }
+.etabli-feuille h2 { margin: 0; font-size: 1.2rem; font-weight: 700; line-height: 1.2; }
+.etabli-feuille .aide { margin: 0; font-size: 0.85rem; color: #6B4A2E; }
+.etabli-feuille .rang { display: flex; gap: 8px; margin-top: 2px; }
+.etabli-feuille .rang .etabli-bouton { min-height: 50px; justify-content: center; }
+.etabli-feuille .rang .principal { flex: 1 1 auto; border: 0; background: #3F5E4A; color: #F6EEDF; font-size: 0.98rem; }
+.etabli-feuille .carte { transition: translate 0.15s, box-shadow 0.15s; }
+.etabli-feuille .carte.actif { translate: 0 -4px; border-color: var(--or); background: #FFF6DF; box-shadow: 0 8px 16px rgba(160, 110, 20, 0.25); }
+.etabli-feuille .fiche { gap: 5px; }
+/* Décor derrière la scène : petite fenêtre de nuit sur le mur de l'atelier. */
+.etabli-decor { position: fixed; inset: 0; pointer-events: none; }
+.etabli-decor[hidden] { display: none; }
+.etabli-fenetre {
+  position: absolute; top: calc(74px + env(safe-area-inset-top)); right: 22px; width: 84px; height: 104px; box-sizing: border-box;
+  border: 7px solid #C9A26B; border-radius: 42px 42px 6px 6px; background: linear-gradient(180deg, #1E2A55, #34467E);
+  box-shadow: inset 0 0 0 2px rgba(0, 0, 0, 0.15), 0 3px 8px rgba(90, 53, 24, 0.25);
+}
+.etabli-fenetre::before { content: ''; position: absolute; left: 0; right: 0; top: 42px; height: 4px; background: #C9A26B; }
+.etabli-fenetre::after { content: ''; position: absolute; top: 0; bottom: 0; left: 50%; width: 4px; margin-left: -2px; background: #C9A26B; }
+.etabli-fenetre i { position: absolute; width: 3px; height: 3px; border-radius: 50%; background: #F4F1EC; }
+.etabli-fenetre i:nth-child(1) { top: 16px; left: 14px; width: 4px; height: 4px; }
+.etabli-fenetre i:nth-child(2) { top: 26px; left: 48px; }
+.etabli-fenetre i:nth-child(3) { top: 62px; left: 22px; }
+.etabli-fenetre i:nth-child(4) { top: 74px; left: 52px; width: 2px; height: 2px; }
+/* « Réduire les animations » : ni balancement des étiquettes ni feuille qui glisse. */
+.etabli.calme .etiquette, .etabli.calme .etabli-feuille { animation: none; }
+.etabli.calme .carte { transition: none; }
+@media (prefers-reduced-motion: reduce) { .etiquette, .etabli-feuille { animation: none; } .etabli-feuille .carte { transition: none; } }
+/* Planche E1 (essais, &ev=) : b sans décor, c étiquettes droites, d table claire. */
+.etabli-decor.variante-b, .etabli.variante-b .etabli-nom-vase { display: none; }
+.etabli.variante-c .etiquette { rotate: 0deg; animation: none; }
+.etabli.variante-d .etabli-table { --bois: #9A6C46; --bois-clair: #B08257; --bois-arete: #C49668; }
+.etabli.variante-d .etabli-ficelle path { stroke: #6E4A2E; }
+/* Planche E3 (essais, &eb=) : b barre en bois, c « Refaire le vase » en lien discret, d « Défaire » rond et lien discret. */
+.etabli.barre-b .etabli-barre { background: linear-gradient(180deg, #5E3A24, #4A2D1B); border-top: 1px solid #A8744A; }
+.etabli.barre-b .etabli-bouton { background: #F6EEDF; border-color: #F6EEDF; }
+.etabli.barre-b .etabli-bouton.danger { color: #9C3A2E; }
+.etabli.barre-c .etabli-bouton.danger, .etabli.barre-d .etabli-bouton.danger { border: 0; background: none; padding: 0 6px; font-weight: 500; text-decoration: underline; text-underline-offset: 3px; }
+.etabli.barre-d #etabli-defaire { width: 52px; height: 52px; padding: 0; justify-content: center; border-radius: 50%; font-size: 0; gap: 0; }
+.etabli.barre-d #etabli-defaire .icone { width: 22px; height: 22px; }

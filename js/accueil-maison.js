@@ -171,6 +171,18 @@ export function creerAccueilMaison(conteneur, { options = {}, calme = false, qua
     return meilleure;
   }
   const LIGNES = ['I', 'II', 'III', 'IV'];
+  // Vase le plus proche (en x à l'écran) d'un point touché dans la vitrine : 'I' à 'IV'.
+  function vaseSous(x, v) {
+    const r = renderer.domElement.getBoundingClientRect();
+    let k = 0;
+    let dmin = Infinity;
+    v.vases.forEach((c, i) => {
+      const p = c.clone().project(camera);
+      const d = Math.abs(r.left + ((p.x + 1) / 2) * r.width - x);
+      if (d < dmin) { dmin = d; k = i; }
+    });
+    return LIGNES[k];
+  }
   renderer.domElement.addEventListener('pointerdown', (ev) => {
     if (!maison || transition || !visible) return;
     const r = renderer.domElement.getBoundingClientRect();
@@ -184,14 +196,7 @@ export function creerAccueilMaison(conteneur, { options = {}, calme = false, qua
       if (!v?.finale) return;
       const q = rectEcran(v.centre, v.demiLargeur, v.demiHauteur);
       if (!dedans(q, ev.clientX, ev.clientY)) return;
-      let k = 0;
-      let dmin = Infinity;
-      v.vases.forEach((c, i) => {
-        const p = c.clone().project(camera);
-        const d = Math.abs(r.left + ((p.x + 1) / 2) * r.width - ev.clientX);
-        if (d < dmin) { dmin = d; k = i; }
-      });
-      quandBouquet?.(LIGNES[k]);
+      quandBouquet?.(vaseSous(ev.clientX, v));
       return;
     }
     const c = celluleSous(ev.clientX, ev.clientY);
@@ -200,7 +205,7 @@ export function creerAccueilMaison(conteneur, { options = {}, calme = false, qua
       else quandFenetre?.(c.jour);
       return;
     }
-    if (v?.centre && dedans(rectEcran(v.centre, v.demiLargeur, v.demiHauteur), ev.clientX, ev.clientY)) quandVitrine?.();
+    if (v?.centre && dedans(rectEcran(v.centre, v.demiLargeur, v.demiHauteur), ev.clientX, ev.clientY)) quandVitrine?.(v.vases ? vaseSous(ev.clientX, v) : undefined);
   });
 
   // ---------- Caméra : approche d'une fenêtre ou de la vitrine, retour ----------

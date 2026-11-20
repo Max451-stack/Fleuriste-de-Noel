@@ -98,6 +98,84 @@ let apparitionVase = null; // { debut } : le vase arrive d'en haut et se pose qu
 let etincelles = null; // gerbe de fin de ligne
 let secousse = null; // petit élan du bouquet complet
 let poussieres = null;
+let repere = null; // établi : { cibles: [Object3D], debut } ; anneau doux autour de l'élément essayé
+const MOUVEMENT_REDUIT = params.has('calme') || Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+// « Réduire les animations » (?calme=1 ou réglage du téléphone) : ni balancement du bouquet ni poussière qui flotte.
+if (MOUVEMENT_REDUIT) Object.assign(r, { balancement: false, poussieres: false });
+let anneauRepere = null;
+// Variantes d'essai du repère (planche E2, &er=b|c|d) : b halo plein, c aucun repère, d anneau marqué.
+const VARIANTE_REPERE = params.get('er');
+function creerAnneauRepere() {
+  const T = 128;
+  const toile = document.createElement('canvas');
+  toile.width = T;
+  toile.height = T;
+  const g = toile.getContext('2d');
+  const grad = g.createRadialGradient(T / 2, T / 2, T * 0.3, T / 2, T / 2, T / 2);
+  if (VARIANTE_REPERE === 'b') {
+    grad.addColorStop(0, 'rgba(255, 226, 160, 0.55)');
+    grad.addColorStop(0.6, 'rgba(255, 214, 140, 0.3)');
+    grad.addColorStop(1, 'rgba(255, 214, 140, 0)');
+  } else if (VARIANTE_REPERE === 'd') {
+    grad.addColorStop(0, 'rgba(255, 214, 140, 0)');
+    grad.addColorStop(0.7, 'rgba(255, 196, 96, 0)');
+    grad.addColorStop(0.78, 'rgba(255, 196, 96, 1)');
+    grad.addColorStop(0.9, 'rgba(255, 236, 190, 1)');
+    grad.addColorStop(0.97, 'rgba(255, 196, 96, 0)');
+  } else grad.addColorStop(0, 'rgba(255, 214, 140, 0)');
+  if (!VARIANTE_REPERE || VARIANTE_REPERE === 'c') grad.addColorStop(0.62, 'rgba(255, 214, 140, 0)');
+  if (!VARIANTE_REPERE || VARIANTE_REPERE === 'c') {
+    grad.addColorStop(0.8, 'rgba(255, 208, 128, 0.55)');
+    grad.addColorStop(0.86, 'rgba(255, 238, 196, 0.95)');
+    grad.addColorStop(0.92, 'rgba(255, 208, 128, 0.45)');
+    grad.addColorStop(1, 'rgba(255, 214, 140, 0)');
+  }
+  g.fillStyle = grad;
+  g.fillRect(0, 0, T, T);
+  const tex = new THREE.CanvasTexture(toile);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false, opacity: 0 }));
+  m.renderOrder = 20;
+  m.visible = false;
+  scene.add(m);
+  return m;
+}
+const boiteRepere = new THREE.Box3();
+const boiteTmp = new THREE.Box3();
+function majRepere(t) {
+  if (!repere || VARIANTE_REPERE === 'c') {
+    if (anneauRepere) anneauRepere.visible = false;
+    return;
+  }
+  anneauRepere ||= creerAnneauRepere();
+  if (repere.debut === null) repere.debut = t;
+  // Cible : les têtes d'une grappe, le haut d'une plante (pas sa tige), ou le corps du vase (pas son ombre au sol).
+  boiteRepere.makeEmpty();
+  for (const { type, o } of repere.cibles) {
+    if (!o.parent) continue;
+    if (type === 'vase') {
+      const { hauteur: h, rayonMax: R } = o.userData;
+      const p = o.getWorldPosition(new THREE.Vector3());
+      boiteTmp.min.set(p.x - R, p.y, p.z - R);
+      boiteTmp.max.set(p.x + R, p.y + h, p.z + R);
+    } else {
+      boiteTmp.setFromObject(o);
+      if (type === 'plante') boiteTmp.min.y = boiteTmp.max.y - (boiteTmp.max.y - boiteTmp.min.y) * 0.45;
+    }
+    boiteRepere.union(boiteTmp);
+  }
+  if (boiteRepere.isEmpty()) return;
+  const c = boiteRepere.getCenter(new THREE.Vector3());
+  const taille = boiteRepere.getSize(new THREE.Vector3());
+  const rayon = Math.max(0.1, Math.max(taille.x, taille.y) * 0.5 * 1.08);
+  const age = t - repere.debut;
+  const entree = MOUVEMENT_REDUIT ? 1 : Math.min(1, Math.max(0, (age - 0.35) / 0.5));
+  const pouls = MOUVEMENT_REDUIT ? 1 : 1 + 0.03 * Math.sin(age * 2.2);
+  anneauRepere.position.copy(c);
+  anneauRepere.scale.setScalar(rayon * 2.3 * pouls);
+  anneauRepere.material.opacity = 0.6 * entree;
+  anneauRepere.visible = true;
+}
 
 function couleursPetalesSol() {
   return [new THREE.Color(r.couleurExterieur), new THREE.Color(r.couleurCoeur), new THREE.Color(r.couleurExterieur)];
@@ -379,6 +457,8 @@ function boucle() {
     const m = bouquet.userData;
     U.uOmbres.value[3].set(piedVase.x, piedVase.y + vase.userData.hauteur + m.masse.position.y, piedVase.z, m.rayonMasse);
   }
+
+  majRepere(t);
 
   if (etincelles) {
     const age = (t - etincelles.debut) / etincelles.duree;
@@ -835,13 +915,15 @@ const api = {
     scenePause = !visible;
     conteneur.style.visibility = visible ? 'visible' : 'hidden';
   },
+  // mode : 'tiroir' | 'ligne' | rien (plein écran) | { zoom, decal } (cadrage sur mesure, l'établi).
   cadrer(mode) {
     const modes = { tiroir: { zoom: 0.72, decal: 0.16 }, ligne: { zoom: 0.9, decal: 0.05 } };
-    Object.assign(cadrage, modes[mode] || { zoom: 1, decal: 0 });
+    Object.assign(cadrage, typeof mode === 'object' && mode ? mode : modes[mode] || { zoom: 1, decal: 0 });
     appliquerCadrage(conteneur.clientWidth, conteneur.clientHeight);
   },
   // Pose la composition d'une ligne : vase (ou mousse seule), éléments déjà là, éléments nouveaux qui se posent.
-  composer({ ligne, vase: nom, elements: base, nouveaux = [], animerVase = false }) {
+  // repere (établi) : anneau doux autour des éléments nouveaux (ou du vase s'il est nouveau) ; sinon aucun.
+  composer({ ligne, vase: nom, elements: base, nouveaux = [], animerVase = false, repere: avecRepere = false, repereFixe = [], repereVase = false }) {
     r.ligne = ligne;
     const d = DAHLIA[ligne];
     Object.assign(r, { couleurExterieur: d.exterieur, couleurCoeur: d.coeur, couleurPointe: d.pointe });
@@ -859,8 +941,21 @@ const api = {
       apparitionVase = { debut: null };
       vase.position.y = piedVase.y + 0.7;
     }
-    nouveaux.forEach((el, i) => bouquet?.userData.ajouter(el, true, i * 0.12));
+    const poses = nouveaux.map((el, i) => [el, bouquet?.userData.ajouter(el, true, i * 0.12)]);
     elements.push(...nouveaux);
+    // Éléments essayés sans animation de pose (mouvement réduit) : posés directement, repérés quand même.
+    const fixes = repereFixe.map((el) => [el, bouquet?.userData.ajouter(el, false)]);
+    elements.push(...repereFixe);
+    repere = null;
+    if (avecRepere) {
+      const cibles = [];
+      for (const [el, e] of [...poses, ...fixes]) {
+        if (!e || el.espece === 'remplissage') continue; // le feuillage ajouté avec le choix n'est pas repéré
+        cibles.push(e.vedette ? { type: 'tete', o: e.vedette.tete } : { type: 'plante', o: e.groupe });
+      }
+      if (!cibles.length && vase && repereVase) cibles.push({ type: 'vase', o: vase });
+      if (cibles.length) repere = { cibles, debut: null };
+    }
   },
   apercu,
   apercuBouquet,

@@ -65,7 +65,11 @@ export function demarrerApp(api) {
       sauver(choix);
     }, 0);
   };
-  const etat = { choix, aujourdhui, source };
+  // Établi des bouquets (?etabli=1, à l'essai) : remplace le tiroir et la vue d'une ligne. Les jours qu'il vide
+  // (« Refaire le vase ») restent sans choix le temps de la session ; au rechargement, ils retrouvent une surprise.
+  const avecEtabli = params.has('etabli') && params.get('etabli') !== '0';
+  const vides = new Set();
+  const etat = { choix, aujourdhui, source, vides };
   window.__etat = etat;
 
   const cabinet = el('cabinet');
@@ -88,6 +92,7 @@ export function demarrerApp(api) {
   // Choix d'un jour : celui du joueur, ou l'élément surprise des jours passés restés sans choix.
   function choixDe(jour) {
     if (jour > aujourdhui) return null; // un choix enregistré pour un jour futur reste dans le lien, sans s'afficher
+    if (vides.has(jour)) return null; // vidé dans l'établi pendant cette session : « à choisir », pas de surprise
     if (choix[jour]) return choix[jour];
     if (jour < aujourdhui) {
       const ligne = ligneDe(jour);
@@ -123,6 +128,7 @@ export function demarrerApp(api) {
       const c = choixDe(jour);
       const role = ROLE[jourDeLigne(jour)];
       if (jour === aujourdhui) return { jour, etat: 'jour', ligne, role, couleur: c ? hex(ligne, c.couleur) : undefined, espece: c?.espece, surprise: c?.surprise };
+      if (!c) return { jour, etat: 'passe', ligne, role, vide: true }; // vidé dans l'établi : fenêtre ouverte, jardinière vide
       return { jour, etat: 'passe', ligne, role, couleur: hex(ligne, c.couleur), surprise: c.surprise, espece: c.espece };
     });
   }
@@ -164,7 +170,7 @@ export function demarrerApp(api) {
     }
   }
   el('lien-fermer').addEventListener('click', () => { el('lien-feuille').hidden = true; });
-  for (const id of ['maison-lien', 'cabinet-lien', 'tiroir-lien', 'bienvenue-lien']) el(id).addEventListener('click', copierLien);
+  for (const id of ['maison-lien', 'cabinet-lien', 'tiroir-lien', 'bienvenue-lien', 'etabli-lien']) el(id).addEventListener('click', copierLien);
 
   // Premier lancement : à quoi sert la page et comment la garder sur l'écran d'accueil. Une seule fois par appareil ;
   // jamais quand la page est déjà ouverte depuis l'écran d'accueil.
@@ -304,6 +310,7 @@ export function demarrerApp(api) {
 
   function montrerCabinet() {
     teinterNavigateur('#E3C597');
+    etabli?.cacher();
     vue = 'cabinet';
     jourOuvert = 0;
     api.afficherScene(false);
@@ -311,6 +318,26 @@ export function demarrerApp(api) {
     dessinerCabinet();
     cabinet.hidden = false;
     document.body.classList.remove('vue-tiroir');
+  }
+
+  // ---------- Établi des bouquets (?etabli=1) ----------
+  let etabli = null;
+  async function ouvrirEtabli(ligne, jour = 0) {
+    if (!etabli) {
+      const { creerEtabli } = await import('./etabli.js');
+      etabli = creerEtabli({
+        api, el, creer, typo, pastille, bulle, aujourdhui, lotPublie, choix, vides, calme: params.has('calme'),
+        choixDe, elementsDe, vaseDe, hex, ligneDe, jourDeLigne, jourGlobal, ligneComplete, optionsDuJour, elementsDuChoix, ficheDe,
+        sauver: () => sauver(choix), montrerAccueil: () => montrerAccueil(),
+        PLAN, ROLE, NOMS_LIGNES, FLEURS, VASES_NOMS, MESSAGE_SUITE_ARRIVE,
+      });
+    }
+    vue = 'etabli';
+    teinterNavigateur('#E3C597');
+    maison?.afficher(false);
+    cabinet.hidden = true;
+    tiroir.hidden = true;
+    etabli.ouvrir(ligne, jour);
   }
 
   // ---------- Accueil maison ----------
@@ -340,10 +367,16 @@ export function demarrerApp(api) {
       },
       quandFuture: (jour) => bulle(aujourdhui === 0 ? 'La maison ouvre le 1er décembre.' : `Cette fenêtre s'ouvre le ${jour} décembre.`),
       // La vitrine : la caméra s'en approche, puis le vase de la ligne en cours ; le 24 décembre, scène finale.
-      quandVitrine: async () => {
+      quandVitrine: async (ligneTouchee) => {
         if (aujourdhui >= 24) return maison.sceneFinale();
+        // Établi : le vase touché ouvre sa semaine (si elle a commencé) ; sinon, le vase de la ligne en cours.
+        const ligne = avecEtabli && ligneTouchee ? ligneTouchee : ligneDe(Math.max(1, Math.min(aujourdhui, 24)));
+        if (avecEtabli && (aujourdhui === 0 || jourGlobal(ligne, 1) > aujourdhui)) {
+          bulle(aujourdhui === 0 ? 'Les vases se composent à partir du 1er décembre.' : `Ce vase se compose à partir du ${jourGlobal(ligne, 1)} décembre.`);
+          return;
+        }
         await maison.versVitrine();
-        voirLigne(ligneDe(Math.max(1, Math.min(aujourdhui, 24))));
+        voirLigne(ligne);
       },
       quandBouquet: (ligne) => voirLigne(ligne),
     });
@@ -351,6 +384,7 @@ export function demarrerApp(api) {
 
   async function montrerMaison() {
     teinterNavigateur('#141C40');
+    etabli?.cacher();
     const depuis = jourOuvert;
     vue = 'maison';
     jourOuvert = 0;
@@ -378,6 +412,7 @@ export function demarrerApp(api) {
   }
 
   function voirLigne(ligne) {
+    if (avecEtabli) return ouvrirEtabli(ligne);
     // Toucher une ligne du cabinet (ou la vitrine de la maison) affiche son vase (lecture seule).
     vue = 'ligne';
     teinterNavigateur('#E3C597');
@@ -403,6 +438,10 @@ export function demarrerApp(api) {
 
   async function ouvrirTiroir(jour) {
     if (jour > aujourdhui) return;
+    if (avecEtabli) {
+      jourOuvert = jour; // pour le recul de la caméra devant sa fenêtre au retour à la maison
+      return ouvrirEtabli(ligneDe(jour), jour);
+    }
     vue = 'tiroir';
     jourOuvert = jour;
     teinterNavigateur('#E3C597');
@@ -483,13 +522,11 @@ export function demarrerApp(api) {
     if (ligneComplete(ligne) && jl >= 2) setTimeout(() => vue === 'tiroir' && api.celebrer(), 1500);
   }
 
-  function afficherFiche(jour) {
+  // Fiche d'un jour choisi : nom, « Le saviez-tu ? », mot du jour (le tiroir et l'établi l'affichent).
+  function ficheDe(jour) {
     const ligne = ligneDe(jour);
     const jl = jourDeLigne(jour);
     const c = choix[jour];
-    const panneau = el('tiroir-panneau');
-    panneau.replaceChildren();
-    panneau.classList.remove('bas');
     const nom = jl === 1 ? VASES_NOMS[c.espece] : FLEURS[c.espece].nom;
     const fiche = creer('div', 'fiche');
     fiche.appendChild(creer('p', 'fiche-etiquette', 'Posé dans ton bouquet'));
@@ -506,7 +543,14 @@ export function demarrerApp(api) {
       fiche.appendChild(creer('p', 'fiche-etiquette', 'Le mot du jour'));
       fiche.appendChild(creer('p', 'fiche-mot', typo(message)));
     }
-    panneau.appendChild(fiche);
+    return fiche;
+  }
+
+  function afficherFiche(jour) {
+    const panneau = el('tiroir-panneau');
+    panneau.replaceChildren();
+    panneau.classList.remove('bas');
+    panneau.appendChild(ficheDe(jour));
     const rang = creer('div', 'rang-boutons');
     const changer = creer('button', 'bouton', 'Changer mon choix');
     changer.type = 'button';
