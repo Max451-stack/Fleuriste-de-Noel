@@ -605,3 +605,178 @@ body.app .titre, body.app .actions { display: none; }
 .etabli.petite-d .etabli-vitrine-etagere { bottom: 10px; }
 .etabli.petite-d .vitrine-case { padding-bottom: 17px; }
 .etabli.petite-d .vitrine-halo { bottom: 12px; }
+
+/* ---------- Le carnet du fleuriste (?carnet=1, docs/carnet.md, direction B de la maquette) ---------- */
+/* Même logique que l'établi, autre mise en page : sans le carnet, ses éléments n'existent pas ; avec, ceux de l'établi A
+   disparaissent (la feuille du jour et le petit message restent communs). */
+.etabli:not(.carnet) .carnet-bois, .etabli:not(.carnet) .carnet-feuillet { display: none; }
+.etabli.carnet > :is(.etabli-entete, .etabli-vitrine, .etabli-scene, .etabli-table, .etabli-barre) { display: none; }
+.etabli.carnet {
+  --c-haut: calc(14px + env(safe-area-inset-top)); --c-bas: calc(14px + env(safe-area-inset-bottom)); --c-gauche: 12px; --c-droite: 34px;
+  --c-creme: #FBF4E6; --c-bois: #5A3A22; --c-encre: #5A3A22; --c-encre-douce: #6B4A2E;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+/* Le bois autour de la page : un trou à la place de la page (masque), pour que la photo du vase laisse voir la 3D. Les
+   onglets vivent dans le bois : leur bout glissé sous la page est coupé par le même trou. */
+.carnet-bois {
+  position: absolute; inset: 0; pointer-events: none;
+  background:
+    repeating-linear-gradient(92deg, rgba(255, 220, 170, 0.05) 0 2px, transparent 2px 23px),
+    repeating-linear-gradient(88deg, rgba(20, 10, 4, 0.12) 0 1px, transparent 1px 37px),
+    linear-gradient(180deg, #5E3D24, var(--c-bois) 40%, #4E321D);
+  -webkit-mask:
+    linear-gradient(#000 0 0) 0 0 / 100% 100% no-repeat,
+    linear-gradient(#000 0 0) var(--c-gauche) var(--c-haut) / calc(100% - var(--c-gauche) - var(--c-droite)) calc(100% - var(--c-haut) - var(--c-bas)) no-repeat;
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) 0 0 / 100% 100% no-repeat exclude,
+    linear-gradient(#000 0 0) var(--c-gauche) var(--c-haut) / calc(100% - var(--c-gauche) - var(--c-droite)) calc(100% - var(--c-haut) - var(--c-bas)) no-repeat;
+}
+.carnet-onglets {
+  position: absolute; top: calc(96px + env(safe-area-inset-top)); right: 0; width: 52px; display: flex; flex-direction: column; gap: 8px; align-items: flex-end;
+}
+.carnet-onglet {
+  pointer-events: auto; width: 40px; height: 64px; padding: 0 0 0 4px; border: 0; border-radius: 0 10px 10px 0; cursor: pointer;
+  background: var(--fond); color: var(--texte); font-family: Georgia, 'Times New Roman', serif; font-size: 15px; font-weight: 700;
+  box-shadow: inset 6px 0 6px -4px rgba(0, 0, 0, 0.35);
+}
+.carnet-onglet[aria-current="page"] { width: 52px; height: 72px; border-radius: 0 12px 12px 0; font-size: 17px; padding-left: 10px; }
+.carnet-onglet.ferme { filter: saturate(0.75) brightness(0.92); }
+.carnet-onglet:focus-visible { outline: 2px solid #FBF4E6; outline-offset: -4px; }
+/* La page : transparente ; sa crème vient de la photo (une ombre immense, coupée par la page), seule la photo reste un
+   trou. Le petit débord d'ombre couleur bois couvre les coins arrondis que le masque carré du bois laisse ouverts. */
+.carnet-feuillet {
+  position: absolute; top: var(--c-haut); bottom: var(--c-bas); left: var(--c-gauche); right: var(--c-droite); isolation: isolate; overflow: hidden;
+  display: flex; flex-direction: column; gap: 12px; box-sizing: border-box; padding: 10px 14px 8px 20px; border-radius: 6px 10px 10px 6px;
+  color: var(--c-encre); pointer-events: auto; box-shadow: 0 10px 24px rgba(0, 0, 0, 0.35), 0 0 0 5px var(--c-bois);
+}
+.carnet-feuillet::before {
+  /* reliure : une ombre douce le long du bord gauche */
+  content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 12px; pointer-events: none; z-index: 1;
+  background: linear-gradient(90deg, rgba(90, 58, 34, 0.16), rgba(90, 58, 34, 0.06) 70%, rgba(90, 58, 34, 0));
+}
+.carnet-entete { display: flex; flex-direction: column; gap: 3px; }
+.carnet-haut { display: flex; align-items: center; gap: 2px; margin: 0 -10px 0 -14px; }
+.carnet-icone {
+  flex: none; width: 44px; height: 44px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 12px;
+  background: transparent; color: var(--c-encre); cursor: pointer;
+}
+.carnet-icone:active { background: rgba(110, 74, 46, 0.12); }
+.carnet-icone:focus-visible { outline: 2px solid rgba(201, 162, 117, 0.85); outline-offset: -2px; }
+.carnet-sur-titre { flex: 1 1 auto; font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--c-encre-douce); }
+.carnet-entete h1 { margin: -4px 0 0; font-family: Georgia, 'Times New Roman', serif; font-size: 28px; font-weight: 700; line-height: 1.1; }
+.carnet-entete p { margin: 0; font-size: 13px; color: var(--c-encre-douce); }
+.carnet-pastilles { display: flex; gap: 6px; margin-top: 4px; }
+.carnet-pastilles span { width: 16px; height: 16px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(40, 24, 12, 0.18); }
+/* Le vase : une photo collée (cadre blanc, scotch), la 3D se voit à travers ; elle ne descend jamais sous la moitié de
+   l'écran pour que la feuille du jour ne la cache pas. */
+.carnet-vase { flex: none; display: flex; align-items: flex-end; gap: 12px; height: clamp(150px, calc(50dvh - 196px - env(safe-area-inset-top)), 250px); }
+@supports not (height: 1dvh) { .carnet-vase { height: clamp(150px, calc(50vh - 196px - env(safe-area-inset-top)), 250px); } }
+.carnet-photo {
+  position: relative; z-index: -1; flex: none; width: 58%; height: 100%; box-sizing: border-box; border: 6px solid #FFFDF8; border-radius: 2px;
+  box-shadow: 0 0 0 1px rgba(58, 36, 22, 0.1), 0 3px 8px rgba(58, 36, 22, 0.22), 0 0 0 100vmax var(--c-creme);
+}
+.carnet-scotch { position: absolute; top: -12px; left: 50%; width: 58px; height: 18px; margin-left: -29px; background: rgba(233, 213, 176, 0.88); rotate: -4deg; box-shadow: 0 1px 1px rgba(58, 36, 22, 0.08); }
+.carnet-texte { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 8px; padding-bottom: 10px; }
+.carnet-avancement { margin: 0; font-family: Georgia, 'Times New Roman', serif; font-style: italic; font-size: 15px; line-height: 1.4; }
+.carnet-aide { margin: 0; font-size: 13px; line-height: 1.4; color: var(--c-encre-douce); }
+/* Les 6 vignettes scotchées. */
+.carnet-jours { flex: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 10px; padding-top: 6px; margin-top: auto; }
+.carnet-vignette {
+  position: relative; display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 0; min-height: 140px;
+  padding: 14px 4px 8px; box-sizing: border-box; border-radius: 6px; border: 1px solid #E2CFAE; background: #FFFDF8; color: #3A2416;
+  font: inherit; cursor: pointer; rotate: var(--rot, 0deg); box-shadow: 0 2px 5px rgba(58, 36, 22, 0.12);
+}
+.carnet-vignette:active { scale: 0.97; }
+.carnet-vignette:focus-visible { outline: 3px solid rgba(224, 160, 48, 0.6); outline-offset: 2px; }
+.carnet-vignette-scotch { position: absolute; top: -6px; left: 50%; width: 40px; height: 13px; margin-left: -20px; background: #E9D5B0; opacity: 0.85; rotate: var(--ruban, 0deg); }
+.carnet-vignette-fleur { display: block; width: 68px; height: 68px; object-fit: contain; }
+.carnet-vignette-croquis { display: grid; place-items: center; width: 68px; height: 68px; }
+.carnet-vignette-croquis svg { width: 54px; height: 54px; }
+.carnet-vignette-croquis svg { fill: none; stroke: #9A8A74; stroke-width: 1.5; stroke-dasharray: 3 3; }
+.carnet-vignette-croquis .tige { stroke-width: 1.6; }
+.carnet-vignette-titre { font-size: 12.5px; font-weight: 700; text-align: center; line-height: 1.2; max-width: 100%; overflow-wrap: break-word; hyphens: manual; }
+.carnet-vignette-sous { font-size: 11px; color: var(--c-encre-douce); text-align: center; line-height: 1.2; }
+.carnet-vignette-surprise { position: absolute; top: 8px; right: 8px; font-size: 13px; line-height: 1; color: #C08A20; }
+.carnet-vignette.a-toi { border: 2px dashed #C08A20; background: #FFF6DF; }
+.carnet-vignette.a-toi .carnet-vignette-croquis svg { stroke: #C08A20; stroke-dasharray: 4 3; }
+.carnet-vignette.a-choisir { border: 1.5px dashed #9A7444; background: #FBF1DF; }
+.carnet-vignette.a-choisir .carnet-vignette-croquis svg { stroke: #9A7444; }
+.carnet-vignette.futur { cursor: default; }
+.carnet-vignette.futur .carnet-vignette-titre { font-weight: 500; }
+.carnet-vignette.ouverte { outline: 3px solid rgba(224, 160, 48, 0.55); outline-offset: 2px; }
+/* Pied de page : Défaire · p. N · Refaire la page. */
+.carnet-pied { margin-top: auto; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; }
+.carnet-defaire, .carnet-refaire-bouton, .carnet-oui, .carnet-non {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 10px; border: 0; border-radius: 10px; background: transparent;
+  color: var(--c-encre); font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer;
+}
+.carnet-defaire { margin-left: -10px; }
+.carnet-defaire[aria-disabled="true"], .carnet-refaire-bouton[aria-disabled="true"] { opacity: 0.4; cursor: default; }
+.carnet-refaire-bouton { margin-right: -10px; color: #9C3A2E; text-decoration: underline; text-underline-offset: 3px; }
+.carnet-page { font-family: Georgia, 'Times New Roman', serif; font-style: italic; font-size: 12px; color: var(--c-encre-douce); }
+.carnet-refaire { display: flex; align-items: center; gap: 2px; }
+.carnet-refaire .question { font-size: 13px; font-weight: 600; white-space: nowrap; margin-right: 4px; }
+.carnet-oui { min-height: 40px; padding: 0 14px; background: #9C3A2E; color: #FFFDF8; }
+.carnet-non { margin-right: -10px; }
+.carnet-defaire:active:not([aria-disabled="true"]), .carnet-refaire-bouton:active:not([aria-disabled="true"]) { background: rgba(110, 74, 46, 0.1); }
+/* Feuille du jour et petit message : par-dessus le bas de la page, sous la photo. */
+.etabli.carnet .etabli-toast { bottom: calc(70px + env(safe-area-inset-bottom)); }
+.etabli.carnet .etabli-feuille { left: var(--c-gauche); right: var(--c-droite); border-radius: 18px 18px 0 0; }
+.etabli.carnet.calme .carnet-vignette { transition: none; }
+/* Petits écrans (667 px de haut et moins) : vignettes et photo plus petites, tout tient dans la page. */
+@media (max-height: 740px) {
+  .etabli.carnet .carnet-feuillet { gap: 10px; }
+  .etabli.carnet .carnet-vase { height: clamp(132px, calc(50dvh - 196px - env(safe-area-inset-top)), 250px); }
+  .etabli.carnet .carnet-jours { gap: 10px; }
+  .etabli.carnet .carnet-vignette { min-height: 116px; padding-top: 12px; }
+  .etabli.carnet .carnet-vignette-fleur, .etabli.carnet .carnet-vignette-croquis { width: 52px; height: 52px; }
+  .etabli.carnet .carnet-vignette-croquis svg { width: 44px; height: 44px; }
+}
+/* Planche C1 du carnet (essais, &cv=) : b croquis pleins à la couleur choisie (maquette), c photo sur toute la largeur
+   avec la phrase en légende, d « Défaire » et « Refaire la page » en boutons. */
+.carnet-vignette-croquis.plein svg { fill: var(--teinte); stroke: rgba(40, 24, 12, 0.28); stroke-dasharray: none; }
+.carnet-vignette-croquis.plein .tige { fill: none; stroke: #9A8A74; stroke-dasharray: 3 3; }
+.etabli.carnet-c .carnet-vase { flex-direction: column; align-items: stretch; gap: 6px; height: clamp(160px, calc(50dvh - 170px - env(safe-area-inset-top)), 280px); }
+.etabli.carnet-c .carnet-photo { width: 100%; height: auto; flex: 1 1 auto; min-height: 0; }
+.etabli.carnet-c .carnet-texte { flex: none; padding: 0; gap: 0; }
+.etabli.carnet-c .carnet-avancement { text-align: center; font-size: 14px; }
+.etabli.carnet-c .carnet-aide { display: none; }
+.etabli.carnet-d .carnet-defaire, .etabli.carnet-d .carnet-refaire-bouton { margin: 0; padding: 0 14px; border: 1.5px solid var(--c-encre); background: #FFFDF8; border-radius: 12px; }
+.etabli.carnet-d .carnet-refaire-bouton { border-color: #9C3A2E; text-decoration: none; }
+/* Vue seule du carnet : toucher la photo = le vase et ses fleurs en plein écran (la page s'efface, la vue glisse),
+   « Retour au carnet » pour revenir. Rien ne s'efface en douceur en mode calme. */
+.carnet-vase { position: relative; }
+.carnet-agrandir {
+  position: absolute; left: 0; top: 0; bottom: 0; width: 58%; padding: 0; border: 0; background: transparent; cursor: zoom-in;
+  display: flex; align-items: flex-end; justify-content: flex-end;
+}
+.carnet-agrandir:focus-visible { outline: 3px solid rgba(224, 160, 48, 0.6); outline-offset: 2px; }
+.carnet-agrandir-icone {
+  display: grid; place-items: center; width: 30px; height: 30px; margin: 0 10px 10px 0; border-radius: 50%;
+  background: rgba(255, 253, 248, 0.9); color: var(--c-encre); box-shadow: 0 2px 6px rgba(58, 36, 22, 0.25);
+}
+.carnet-agrandir:active .carnet-agrandir-icone { scale: 0.92; }
+.etabli.carnet-c .carnet-agrandir { width: 100%; bottom: 26px; }
+.etabli.carnet .carnet-bois, .etabli.carnet .carnet-feuillet { transition: opacity 0.35s ease, visibility 0s; }
+.etabli.carnet.vue-seule .carnet-bois, .etabli.carnet.vue-seule .carnet-feuillet { opacity: 0; visibility: hidden; transition: opacity 0.35s ease, visibility 0s 0.35s; }
+.etabli.carnet.vue-seule .etabli-feuille, .etabli.carnet.vue-seule .etabli-toast { visibility: hidden; }
+.carnet-seul { position: absolute; inset: 0; pointer-events: none; }
+.carnet-seul[hidden] { display: none; }
+.carnet-seul-retour {
+  position: absolute; top: calc(14px + env(safe-area-inset-top)); left: 14px; pointer-events: auto; display: inline-flex; align-items: center; gap: 6px;
+  min-height: 44px; padding: 0 16px 0 10px; border-radius: 999px; border: 1px solid rgba(110, 74, 46, 0.35); background: rgba(255, 246, 228, 0.94);
+  color: #5A3A22; font: 600 14px system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; cursor: pointer; box-shadow: 0 4px 12px rgba(90, 53, 24, 0.18);
+  animation: seul-apparait 0.35s ease-out;
+}
+.carnet-seul-retour:active { scale: 0.97; }
+.carnet-seul-retour:focus-visible { outline: 3px solid rgba(201, 162, 117, 0.85); outline-offset: 2px; }
+.carnet-seul-titre {
+  position: absolute; left: 50%; bottom: calc(22px + env(safe-area-inset-bottom)); translate: -50% 0; margin: 0; max-width: calc(100vw - 40px);
+  padding: 6px 14px; border-radius: 999px; background: rgba(255, 246, 228, 0.82); color: #5A3A22; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  font: italic 14px Georgia, 'Times New Roman', serif; animation: seul-apparait 0.35s ease-out;
+}
+@keyframes seul-apparait { from { opacity: 0; } to { opacity: 1; } }
+.etabli.calme .carnet-bois, .etabli.calme .carnet-feuillet, .etabli.calme.vue-seule .carnet-bois, .etabli.calme.vue-seule .carnet-feuillet { transition: none; }
+.etabli.calme .carnet-seul-retour, .etabli.calme .carnet-seul-titre { animation: none; }
+@media (prefers-reduced-motion: reduce) { .carnet-bois, .carnet-feuillet { transition: none !important; } .carnet-seul-retour, .carnet-seul-titre { animation: none; } }

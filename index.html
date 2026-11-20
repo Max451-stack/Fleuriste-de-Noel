@@ -118,6 +118,42 @@
 
 <!-- L'établi des bouquets (?etabli=1, docs/etabli.md) : le vase de la semaine et ses 6 étiquettes. Rempli par js/etabli.js. -->
 <section id="etabli" class="etabli" hidden aria-label="L’établi des bouquets">
+  <!-- Le carnet du fleuriste (?carnet=1, docs/carnet.md) : même logique, une page par semaine. Le bois et la page
+       laissent un trou : la « photo » du vase, où se voit la scène 3D. -->
+  <div class="carnet-bois">
+    <nav id="carnet-onglets" class="carnet-onglets" aria-label="Semaines du carnet"></nav>
+  </div>
+  <article class="carnet-feuillet" aria-labelledby="carnet-semaine">
+    <header class="carnet-entete">
+      <div class="carnet-haut">
+        <button id="carnet-retour" class="carnet-icone" type="button" aria-label="Retour à la maison"><svg class="icone" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12.5 4 L6.5 10 L12.5 16"/></svg></button>
+        <span class="carnet-sur-titre">Carnet du fleuriste</span>
+        <button id="carnet-lien" class="carnet-icone" type="button" aria-label="Copier mon lien" title="Copier mon lien"><svg class="icone" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1.2 1.2"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1.2-1.2"/></svg></button>
+      </div>
+      <h1 id="carnet-semaine"></h1>
+      <p id="carnet-sous-titre"></p>
+      <div id="carnet-pastilles" class="carnet-pastilles" role="img"></div>
+    </header>
+    <section class="carnet-vase" aria-label="Le vase de la semaine">
+      <div class="carnet-photo" aria-hidden="true"><span class="carnet-scotch"></span></div>
+      <button id="carnet-agrandir" class="carnet-agrandir" type="button" aria-label="Voir le vase en grand"><span class="carnet-agrandir-icone" aria-hidden="true"><svg class="icone" viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 H17 V8"/><path d="M17 3 L11.5 8.5"/><path d="M8 17 H3 V12"/><path d="M3 17 L8.5 11.5"/></svg></span></button>
+      <div class="carnet-texte">
+        <p id="carnet-statut" class="carnet-avancement" role="status"></p>
+        <p id="carnet-aide" class="carnet-aide"></p>
+      </div>
+    </section>
+    <section id="carnet-jours" class="carnet-jours" aria-label="Les six jours de la semaine"></section>
+    <footer class="carnet-pied">
+      <button id="carnet-defaire" class="carnet-defaire" type="button" aria-disabled="true"><svg class="icone" viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4 L3 8 L7 12"/><path d="M3 8 H12 A5 5 0 0 1 12 18 H9"/></svg>Défaire</button>
+      <span id="carnet-page" class="carnet-page"></span>
+      <div id="carnet-refaire" class="carnet-refaire"></div>
+    </footer>
+  </article>
+  <!-- Vue seule du carnet : le vase et ses fleurs en plein écran (toucher la photo), un bouton pour revenir. -->
+  <div id="carnet-seul" class="carnet-seul" hidden>
+    <button id="carnet-seul-retour" class="carnet-seul-retour" type="button"><svg class="icone" viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12.5 4 L6.5 10 L12.5 16"/></svg>Retour au carnet</button>
+    <p id="carnet-seul-titre" class="carnet-seul-titre"></p>
+  </div>
   <header class="etabli-entete">
     <button id="etabli-retour" class="etabli-icone" type="button" aria-label="Retour à la maison"><svg class="icone" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12.5 4 L6.5 10 L12.5 16"/></svg></button>
     <div class="etabli-titre">

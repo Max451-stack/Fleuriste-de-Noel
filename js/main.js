@@ -822,6 +822,7 @@ function majGlisseCadrage(maintenant) {
   const k = s * s * (3 - 2 * s);
   cadrage.decal = g.de.decal + (g.vers.decal - g.de.decal) * k;
   cadrage.decalX = g.de.decalX + (g.vers.decalX - g.de.decalX) * k;
+  cadrage.zoom = g.de.zoom + (g.vers.zoom - g.de.zoom) * k;
   if (s >= 1) glisseCadrage = null;
   appliquerCadrage(conteneur.clientWidth, conteneur.clientHeight);
 }
@@ -1015,20 +1016,36 @@ const api = {
     appliquerCadrage(conteneur.clientWidth, conteneur.clientHeight);
   },
   // Établi : centre le vase et son bouquet (pose finale) entre haut et bas (px de la fenêtre), l'axe du vase au milieu
-  // de la largeur. hauteurMin (px) : une composition plus petite compte comme si elle montait jusque-là depuis le pied
+  // de la largeur (ou entre gauche et droite : la photo du carnet). hauteurMin (px) : une composition plus petite compte comme si elle montait jusque-là depuis le pied
   // du vase (le vase seul reste près de la table et le bouquet grandit vers le milieu ; sans vase, la mousse se place
   // comme sous un vase). doux : la vue glisse (0,6 s).
-  centrer({ haut, bas, zoom, hauteurMin = 0, doux = false }) {
+  // remplir (carnet) : le zoom est calculé pour qu'un bouquet complet (hauteurMonde, du pied du vase au sommet) occupe
+  // cette part de la hauteur de la zone, quelle que soit la forme de l'écran ; zoom est alors ignoré.
+  // Le bouquet complet fait aussi largeurMonde de large (axe du vase au milieu) : il doit tenir dans la largeur de la zone.
+  centrer({ haut, bas, gauche = null, droite = null, zoom, hauteurMin = 0, doux = false, remplir = 0, hauteurMonde = 2.7, largeurMonde = 2.0 }) {
     const w = conteneur.clientWidth;
     const h = conteneur.clientHeight;
-    const dy = conteneur.getBoundingClientRect().top;
+    const rc = conteneur.getBoundingClientRect();
+    const cx = gauche === null ? w / 2 : (gauche + droite) / 2 - rc.left;
+    if (remplir) {
+      const cam = camera.clone();
+      cam.zoom = 1;
+      cam.clearViewOffset();
+      cam.updateProjectionMatrix();
+      const y0 = coinBoite.copy(piedVase).project(cam).y;
+      const y1 = coinBoite.set(piedVase.x, piedVase.y + hauteurMonde, piedVase.z).project(cam).y;
+      const xa = coinBoite.set(piedVase.x - largeurMonde / 2, piedVase.y + hauteurMonde / 2, piedVase.z).project(cam).x;
+      const xb = coinBoite.set(piedVase.x + largeurMonde / 2, piedVase.y + hauteurMonde / 2, piedVase.z).project(cam).x;
+      const largeurZone = gauche === null ? w : droite - gauche;
+      zoom = Math.min((remplir * (bas - haut)) / (((y1 - y0) / 2) * h), (remplir * largeurZone) / (((xb - xa) / 2) * w));
+    }
     const boite = boiteComposition(zoom);
     const sommet = Math.min(boite.haut, boite.bas - hauteurMin);
-    const vers = { decal: ((sommet + boite.bas) / 2 - ((haut + bas) / 2 - dy)) / h, decalX: (boite.axe - w / 2) / w };
-    cadrage.zoom = zoom;
-    if (doux && !MOUVEMENT_REDUIT && (Math.abs(vers.decal - cadrage.decal) * h > 1 || Math.abs(vers.decalX - cadrage.decalX) * w > 1)) {
-      glisseCadrage = { de: { decal: cadrage.decal, decalX: cadrage.decalX }, vers, debut: performance.now() };
-      appliquerCadrage(w, h);
+    const vers = { decal: ((sommet + boite.bas) / 2 - ((haut + bas) / 2 - rc.top)) / h, decalX: (boite.axe - cx) / w, zoom };
+    // Zoom et décalages glissent ensemble (linéaires dans le même temps : chaque point va droit vers sa place).
+    const bouge = Math.abs(vers.decal - cadrage.decal) * h > 1 || Math.abs(vers.decalX - cadrage.decalX) * w > 1 || Math.abs(zoom / cadrage.zoom - 1) > 0.005;
+    if (doux && !MOUVEMENT_REDUIT && bouge) {
+      glisseCadrage = { de: { decal: cadrage.decal, decalX: cadrage.decalX, zoom: cadrage.zoom }, vers, debut: performance.now() };
       return;
     }
     glisseCadrage = null;

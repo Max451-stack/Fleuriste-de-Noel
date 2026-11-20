@@ -67,7 +67,9 @@ export function demarrerApp(api) {
   };
   // Établi des bouquets (?etabli=1, à l'essai) : remplace le tiroir et la vue d'une ligne. Les jours qu'il vide
   // (« Refaire le vase ») restent sans choix le temps de la session ; au rechargement, ils retrouvent une surprise.
-  const avecEtabli = params.has('etabli') && params.get('etabli') !== '0';
+  // Carnet du fleuriste (?carnet=1, docs/carnet.md) : la même logique, mise en page du carnet (direction B).
+  const avecCarnet = params.has('carnet') && params.get('carnet') !== '0';
+  const avecEtabli = avecCarnet || (params.has('etabli') && params.get('etabli') !== '0');
   const vides = new Set();
   const etat = { choix, aujourdhui, source, vides };
   window.__etat = etat;
@@ -170,7 +172,7 @@ export function demarrerApp(api) {
     }
   }
   el('lien-fermer').addEventListener('click', () => { el('lien-feuille').hidden = true; });
-  for (const id of ['maison-lien', 'cabinet-lien', 'tiroir-lien', 'bienvenue-lien', 'etabli-lien']) el(id).addEventListener('click', copierLien);
+  for (const id of ['maison-lien', 'cabinet-lien', 'tiroir-lien', 'bienvenue-lien', 'etabli-lien', 'carnet-lien']) el(id).addEventListener('click', copierLien);
 
   // Premier lancement : à quoi sert la page et comment la garder sur l'écran d'accueil. Une seule fois par appareil ;
   // jamais quand la page est déjà ouverte depuis l'écran d'accueil.
@@ -326,7 +328,8 @@ export function demarrerApp(api) {
     if (!etabli) {
       const { creerEtabli } = await import('./etabli.js');
       etabli = creerEtabli({
-        api, el, creer, typo, pastille, bulle, aujourdhui, lotPublie, choix, vides, calme: params.has('calme'),
+        api, el, creer, typo, pastille, bulle, aujourdhui, lotPublie, choix, vides, calme: params.has('calme'), carnet: avecCarnet,
+        palette: (l) => PALETTES[l].couleurs, nomCouleur: (l, i) => NOMS_COULEURS[l][i],
         choixDe, elementsDe, vaseDe, hex, ligneDe, jourDeLigne, jourGlobal, ligneComplete, optionsDuJour, elementsDuChoix, ficheDe,
         sauver: () => sauver(choix), montrerAccueil: () => montrerAccueil(),
         PLAN, ROLE, NOMS_LIGNES, FLEURS, VASES_NOMS, MESSAGE_SUITE_ARRIVE,

@@ -24,6 +24,19 @@ const CESURE = Object.fromEntries(Object.entries({
 }).map(([mot, coupe]) => [mot, coupe.replace(/-/g, '­')]));
 const couper = (texte) => texte.split(' ').map((m) => CESURE[m] || m).join(' ');
 const DUREE_TOAST = 4000;
+// Carnet (?carnet=1, direction B) : onglets aux couleurs des palettes, vignettes scotchées, croquis au crayon par rôle.
+const ONGLETS = { I: ['#E7A9B8', '#3A1A24'], II: ['#B07CD8', '#24123A'], III: ['#F28C28', '#3A1E08'], IV: ['#B3141E', '#FBF4E6'] };
+const ROT_VIGNETTE = [-2, 1.5, -1, 2, -1.5, 1];
+const ROT_SCOTCH = [-6, 4, -3, 5, -4, 3];
+const TITRE_ROLE = { vase: 'Le vase', vedette: 'Une vedette', ligne: 'L’élément haut', folle: 'La touche folle' };
+const CROQUIS = {
+  vase: '<path d="M20 60 Q12 44 20 32 Q25 26 28 25 L36 25 Q39 26 44 32 Q52 44 44 60 Z"/>',
+  vedette: '<circle cx="32" cy="16" r="9"/><circle cx="46" cy="24" r="9"/><circle cx="46" cy="40" r="9"/><circle cx="32" cy="48" r="9"/><circle cx="18" cy="40" r="9"/><circle cx="18" cy="24" r="9"/>',
+  ligne: '<ellipse cx="32" cy="10" rx="5" ry="6"/><ellipse cx="32" cy="22" rx="6" ry="7"/><ellipse cx="32" cy="35" rx="7" ry="7.5"/><ellipse cx="32" cy="49" rx="7.5" ry="8"/>',
+  folle: '<path class="tige" d="M14 8 Q44 10 48 56"/><ellipse cx="34" cy="16" rx="5" ry="6"/><ellipse cx="42" cy="28" rx="5.5" ry="6.5"/><ellipse cx="46" cy="42" rx="6" ry="7"/>',
+};
+const REMPLIR_CARNET = 0.86; // un bouquet complet occupe 86 % de la hauteur de la photo, quel que soit l'écran
+const REMPLIR_SEUL = 0.84; // vue seule (plein écran) : un bouquet complet occupe 84 % de la hauteur libre
 
 export function creerEtabli(app) {
   const { api, el, creer, aujourdhui, choix, vides } = app;
@@ -36,6 +49,16 @@ export function creerEtabli(app) {
   if (/^[a-z]$/.test(variante || '')) for (const n of [racine, decor]) n.classList.add(`variante-${variante}`);
   const barre = new URLSearchParams(location.search).get('eb'); // planche E3 (&eb=b|c|d)
   if (/^[a-z]$/.test(barre || '')) racine.classList.add(`barre-${barre}`);
+  const carnet = Boolean(app.carnet);
+  racine.classList.toggle('carnet', carnet);
+  racine.setAttribute('aria-label', carnet ? 'Le carnet du fleuriste' : 'L’établi des bouquets');
+  // Les éléments communs aux deux mises en page portent le préfixe de la leur : etabli-… ou carnet-….
+  const idDe = (nom) => el(`${carnet ? 'carnet' : 'etabli'}-${nom}`);
+  // Planche C1 du carnet (&cv=b|c|d) : b croquis pleins comme la maquette, c photo sur toute la largeur, d pied de page
+  // en boutons.
+  const varCarnet = new URLSearchParams(location.search).get('cv');
+  if (carnet && /^[a-z]$/.test(varCarnet || '')) racine.classList.add(`carnet-${varCarnet}`);
+  const croquisPleins = carnet && varCarnet === 'b';
   const petite = new URLSearchParams(location.search).get('ep'); // planche E4 (&ep=b|c|d)
   if (/^[a-z]$/.test(petite || '')) racine.classList.add(`petite-${petite}`);
 
@@ -43,6 +66,7 @@ export function creerEtabli(app) {
   let visible = false;
   let feuille = null; // { jour, options, essai: indice | null, actuel: indice | -1, vue: 'options' | 'fiche', enEssai }
   let confirmer = false;
+  let vueSeule = false; // carnet : le vase et ses fleurs en plein écran (toucher la photo)
   let minuteurToast = 0;
   const pile = []; // gestes de la session : { ligne, avant: { jour: { c, vide } } }
 
@@ -69,6 +93,23 @@ export function creerEtabli(app) {
   function cadrer(doux = false) {
     if (!visible) return;
     const H = window.innerHeight;
+    if (carnet && vueSeule) {
+      // Vue seule : le vase et ses fleurs au milieu de tout l'écran, sous le bouton de retour, au-dessus du titre.
+      const haut = el('carnet-seul-retour').getBoundingClientRect().bottom + 12;
+      const bas = el('carnet-seul-titre').getBoundingClientRect().top - 12;
+      api.centrer({ haut, bas, remplir: REMPLIR_SEUL, hauteurMin: (bas - haut) * HAUTEUR_MIN, doux: doux && !reduit });
+      return;
+    }
+    if (carnet) {
+      // Carnet : dans la « photo » collée dans la page (sans son cadre blanc).
+      const ph = racine.querySelector('.carnet-photo');
+      const r = ph.getBoundingClientRect();
+      const b = ph.clientLeft;
+      const haut = r.top + b;
+      const bas = r.bottom - b;
+      api.centrer({ haut, bas, gauche: r.left + b, droite: r.right - b, remplir: REMPLIR_CARNET, hauteurMin: (bas - haut) * HAUTEUR_MIN, doux: doux && !reduit });
+      return;
+    }
     const haut = racine.querySelector('.etabli-vitrine').getBoundingClientRect().bottom;
     const bas = racine.querySelector('.etabli-table').getBoundingClientRect().top;
     api.centrer({ haut, bas, zoom: ((bas - haut) / H) * ZOOM_PAR_HAUTEUR, hauteurMin: (bas - haut) * HAUTEUR_MIN, doux: doux && !reduit });
@@ -100,7 +141,15 @@ export function creerEtabli(app) {
   // ---------- En-tête, étiquettes, statut, barre ----------
   function dessinerEntete() {
     const j1 = jourDe(ligne, 1);
-    el('etabli-semaine').textContent = `Semaine ${numero(ligne)}`;
+    idDe('semaine').textContent = `Semaine ${numero(ligne)}`;
+    if (carnet) {
+      el('carnet-sous-titre').textContent = `${app.NOMS_LIGNES[ligne]} · du ${j1 === 1 ? '1er' : j1} au ${j1 + 5} décembre`;
+      const p = el('carnet-pastilles');
+      p.replaceChildren(...app.palette(ligne).map((h) => { const s = creer('span'); s.style.background = h; return s; }));
+      p.setAttribute('aria-label', `Couleurs de la semaine : ${[0, 1, 2, 3, 4].map((i) => app.nomCouleur(ligne, i)).join(', ')}`);
+      el('carnet-page').textContent = `p. ${numero(ligne)}`;
+      return;
+    }
     el('etabli-sous-titre').textContent = `${app.NOMS_LIGNES[ligne]} · ${j1} – ${j1 + 5} déc.`;
     el('etabli-nom-vase').textContent = `Vase ${ligne}`;
   }
@@ -146,7 +195,33 @@ export function creerEtabli(app) {
     setTimeout(rendreMiniatureSuivante, 40);
   }
 
+  // ---------- Carnet : les onglets des 4 semaines, sur la tranche ----------
+  function dessinerOnglets() {
+    const nav = el('carnet-onglets');
+    nav.replaceChildren();
+    LIGNES.forEach((l, i) => {
+      const j1 = jourDe(l, 1);
+      const ouverte = semaineOuverte(l);
+      const jourOuverture = j1 === 1 ? '1er' : String(j1);
+      const b = creer('button', `carnet-onglet${ouverte ? '' : ' ferme'}`, String(i + 1));
+      b.type = 'button';
+      b.style.setProperty('--fond', ONGLETS[l][0]);
+      b.style.setProperty('--texte', ONGLETS[l][1]);
+      if (l === ligne) b.setAttribute('aria-current', 'page');
+      b.setAttribute('aria-label', ouverte ? `Semaine ${i + 1}${l === ligne ? ', page ouverte' : ''}` : `Semaine ${i + 1}, s’ouvre le ${jourOuverture} décembre`);
+      b.addEventListener('click', () => {
+        if (!ouverte) {
+          app.bulle(`Cette semaine s’ouvre le ${jourOuverture} décembre.`);
+          return;
+        }
+        allerSemaine(l);
+      });
+      nav.appendChild(b);
+    });
+  }
+
   function dessinerVitrine() {
+    if (carnet) return dessinerOnglets();
     const zone = el('etabli-vitrine-cases');
     zone.replaceChildren();
     LIGNES.forEach((l, i) => {
@@ -203,7 +278,89 @@ export function creerEtabli(app) {
     if (img.getAttribute('src') !== m.url) img.src = m.url;
   }
 
+  // ---------- Carnet : les 6 vignettes scotchées ----------
+  // Jour choisi : la vraie fleur (aperçu de main.js, en cache) ; jour à venir ou à choisir : croquis au crayon du rôle.
+  const apercusVus = new Set();
+  function poserApercu(img, espece, hex, role, rang) {
+    const cle = `${ligne}|${role}|${espece}|${hex}`;
+    const l = ligne;
+    const rendre = () => {
+      img.src = api.apercu(espece, hex, role, l);
+      apercusVus.add(cle);
+    };
+    if (apercusVus.has(cle)) rendre();
+    else setTimeout(() => { if (visible && img.isConnected) rendre(); }, 30 + rang * 50);
+  }
+  function croquis(role) {
+    const s = creer('span', 'carnet-vignette-croquis');
+    s.innerHTML = `<svg viewBox="0 0 64 64" width="50" height="50" aria-hidden="true">${CROQUIS[role]}</svg>`;
+    return s;
+  }
+  function dessinerVignettes() {
+    const zone = el('carnet-jours');
+    zone.replaceChildren();
+    joursDe(ligne).forEach((jour, n) => {
+      const jl = n + 1;
+      const role = app.ROLE[jl];
+      const s = etat(jour);
+      const b = creer('button', `carnet-vignette ${s.cle === 'surprise' ? 'choisi surprise' : s.cle}`);
+      b.type = 'button';
+      if (jour === aujourdhui) b.classList.add('du-jour');
+      if (feuille?.jour === jour) b.classList.add('ouverte');
+      b.style.setProperty('--rot', `${ROT_VIGNETTE[n]}deg`);
+      const scotch = creer('span', 'carnet-vignette-scotch');
+      scotch.style.setProperty('--ruban', `${ROT_SCOTCH[n]}deg`);
+      b.appendChild(scotch);
+      const date = `${jour === 1 ? '1er' : jour} déc.`;
+      let titre;
+      let sous;
+      let aria;
+      if (s.c) {
+        const teinte = app.hex(ligne, s.c.couleur);
+        if (croquisPleins) {
+          // Planche C1, variante b : croquis plein à la couleur choisie, comme la maquette.
+          const c = croquis(role);
+          c.classList.add('plein');
+          c.style.setProperty('--teinte', teinte);
+          b.appendChild(c);
+        } else {
+          const img = creer('img', 'carnet-vignette-fleur');
+          img.alt = '';
+          img.width = 60;
+          img.height = 60;
+          b.appendChild(img);
+          poserApercu(img, s.c.espece, teinte, role, n);
+        }
+        if (s.c.surprise) b.appendChild(creer('span', 'carnet-vignette-surprise', '✦'));
+        titre = nomCourt(jl, s.c);
+        sous = `${date} · ${app.nomCouleur(ligne, s.c.couleur)}`;
+        aria = `${jour} décembre : ${nomDe(jl, s.c)} ${app.nomCouleur(ligne, s.c.couleur)}${s.c.surprise ? ' (élément surprise)' : ''}, toucher pour revoir ou changer`;
+      } else {
+        b.appendChild(croquis(role));
+        if (s.cle === 'futur') {
+          titre = TITRE_ROLE[role];
+          sous = `s’ouvre le ${jour}`;
+          aria = `${jour} décembre, plus tard : ${TITRE_ROLE[role].toLowerCase()}`;
+        } else if (s.cle === 'a-toi') {
+          titre = 'À choisir';
+          sous = `${date} · aujourd’hui`;
+          aria = `Aujourd’hui, ${jour} décembre : choisir ${ROLE_COURT[role]}`;
+        } else {
+          titre = 'À choisir';
+          sous = date;
+          aria = `${jour} décembre : à choisir`;
+        }
+      }
+      b.append(creer('span', 'carnet-vignette-titre', couper(titre)), creer('span', 'carnet-vignette-sous', sous));
+      b.setAttribute('aria-label', aria);
+      b.addEventListener('click', () => ouvrirFeuille(jour));
+      zone.appendChild(b);
+    });
+    dessinerStatut();
+  }
+
   function dessinerEtiquettes() {
+    if (carnet) return dessinerVignettes();
     const zone = el('etabli-etiquettes');
     zone.replaceChildren();
     joursDe(ligne).forEach((jour, n) => {
@@ -259,6 +416,24 @@ export function creerEtabli(app) {
     const jours = joursDe(ligne);
     const etats = jours.map(etat);
     const n = etats.filter((s) => s.c).length;
+    if (carnet) {
+      const duJour = etats.some((s) => s.cle === 'a-toi');
+      let avancement;
+      let aide;
+      if (n === 6) {
+        avancement = 'Ton vase est complet.';
+        aide = 'Touche une vignette pour revoir ou changer un jour.';
+      } else if (n === 0) {
+        avancement = etats.some((s) => s.cle !== 'futur') ? 'Ton vase t’attend.' : '';
+        aide = duJour ? 'Touche la vignette du jour pour choisir.' : 'Touche une vignette pour choisir.';
+      } else {
+        avancement = `Ton vase prend forme : ${n} jour${n > 1 ? 's' : ''} sur 6.`;
+        aide = duJour ? 'Touche la vignette du jour pour choisir.' : 'Touche une vignette pour revoir ou changer un jour.';
+      }
+      el('carnet-statut').textContent = app.typo(avancement);
+      el('carnet-aide').textContent = app.typo(aide);
+      return;
+    }
     let texte;
     if (n === 6) texte = 'Le vase de la semaine est complet.';
     else {
@@ -272,12 +447,12 @@ export function creerEtabli(app) {
   }
 
   function majBarre() {
-    el('etabli-defaire').setAttribute('aria-disabled', String(pile.length === 0));
-    const zone = el('etabli-refaire');
+    idDe('defaire').setAttribute('aria-disabled', String(pile.length === 0));
+    const zone = idDe('refaire');
     zone.replaceChildren();
     if (confirmer) {
-      const oui = creer('button', 'etabli-bouton danger-plein', 'Oui');
-      const non = creer('button', 'etabli-bouton', 'Non');
+      const oui = creer('button', carnet ? 'carnet-oui' : 'etabli-bouton danger-plein', 'Oui');
+      const non = creer('button', carnet ? 'carnet-non' : 'etabli-bouton', 'Non');
       oui.type = 'button';
       non.type = 'button';
       non.style.minHeight = '44px';
@@ -286,7 +461,7 @@ export function creerEtabli(app) {
       zone.append(creer('span', 'question', 'Tout reprendre ?'), oui, non);
       oui.focus({ preventScroll: true });
     } else {
-      const b = creer('button', 'etabli-bouton danger', 'Refaire le vase');
+      const b = creer('button', carnet ? 'carnet-refaire-bouton' : 'etabli-bouton danger', carnet ? 'Refaire la page' : 'Refaire le vase');
       b.type = 'button';
       const rienAVider = joursDe(ligne).every((j) => j > aujourdhui || vides.has(j));
       b.setAttribute('aria-disabled', String(rienAVider));
@@ -329,7 +504,8 @@ export function creerEtabli(app) {
   function ouvrirFeuille(jour) {
     const s = etat(jour);
     if (s.cle === 'futur') {
-      app.bulle(aujourdhui === 0 ? 'Les étiquettes s’ouvrent à partir du 1er décembre.' : `Cette étiquette s’ouvre le ${jour} décembre.`);
+      if (carnet) app.bulle(aujourdhui === 0 ? 'Le carnet s’ouvre le 1er décembre.' : `Ce jour s’ouvre le ${jour} décembre.`);
+      else app.bulle(aujourdhui === 0 ? 'Les étiquettes s’ouvrent à partir du 1er décembre.' : `Cette étiquette s’ouvre le ${jour} décembre.`);
       return;
     }
     if (feuille?.enEssai) composer();
@@ -501,7 +677,7 @@ export function creerEtabli(app) {
     el('etabli-feuille').hidden = true;
     toutDessiner();
     composer(null, true);
-    toast('Vase vidé', true);
+    toast(carnet ? 'Page vidée' : 'Vase vidé', true);
   }
 
   // Met la semaine l (ouverte) sur l'établi : touchée dans la petite vitrine.
@@ -518,14 +694,43 @@ export function creerEtabli(app) {
     masquerToast();
     toutDessiner();
     composer(null, true);
-    const zone = el('etabli-etiquettes');
+    const zone = carnet ? el('carnet-jours') : el('etabli-etiquettes');
     if (!reduit) zone.animate([{ opacity: 0, translate: `${sens * 24}px 0` }, { opacity: 1, translate: '0 0' }], { duration: 260, easing: 'ease-out' });
   }
 
+  // ---------- Carnet : la vue seule (le vase et ses fleurs en plein écran) ----------
+  // Toucher la photo : la page s'efface et la vue glisse jusqu'au vase en grand ; « Retour au carnet » (ou Échap) refait
+  // le chemin inverse. Un essai en cours reste visible (la feuille réapparaît au retour).
+  function ouvrirVueSeule() {
+    if (!carnet || vueSeule || !visible) return;
+    vueSeule = true;
+    racine.classList.add('vue-seule');
+    el('carnet-seul').hidden = false;
+    el('carnet-seul-titre').textContent = `Semaine ${numero(ligne)} · ${app.NOMS_LIGNES[ligne]}`;
+    masquerToast();
+    confirmer = false;
+    majBarre();
+    cadrer(true);
+    el('carnet-seul-retour').focus({ preventScroll: true });
+  }
+  function fermerVueSeule(focus = true) {
+    if (!vueSeule) return;
+    vueSeule = false;
+    racine.classList.remove('vue-seule');
+    el('carnet-seul').hidden = true;
+    cadrer(true);
+    if (focus) el('carnet-agrandir').focus({ preventScroll: true });
+  }
+
   // ---------- Événements ----------
-  el('etabli-retour').addEventListener('click', () => app.montrerAccueil());
-  el('etabli-defaire').addEventListener('click', () => { if (pile.length) defaire(); });
+  idDe('retour').addEventListener('click', () => app.montrerAccueil());
+  idDe('defaire').addEventListener('click', () => { if (pile.length) defaire(); });
   window.addEventListener('resize', () => cadrer());
+  if (carnet) {
+    el('carnet-agrandir').addEventListener('click', ouvrirVueSeule);
+    el('carnet-seul-retour').addEventListener('click', () => fermerVueSeule());
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && vueSeule) fermerVueSeule(); });
+  }
 
   return {
     // Ouvre l'établi d'une semaine, avec la feuille d'un jour déjà ouverte si `jour` est donné.
@@ -534,6 +739,9 @@ export function creerEtabli(app) {
       visible = true;
       feuille = null;
       confirmer = false;
+      vueSeule = false;
+      racine.classList.remove('vue-seule');
+      el('carnet-seul').hidden = true;
       racine.hidden = false;
       decor.hidden = true; // E4 : la petite vitrine remplace la fenêtre de nuit peinte sur le mur
       el('etabli-feuille').hidden = true;
@@ -546,6 +754,9 @@ export function creerEtabli(app) {
     cacher() {
       visible = false;
       feuille = null;
+      vueSeule = false;
+      racine.classList.remove('vue-seule');
+      el('carnet-seul').hidden = true;
       racine.hidden = true;
       decor.hidden = true;
       masquerToast();
