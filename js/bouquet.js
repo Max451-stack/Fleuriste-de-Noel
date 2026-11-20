@@ -387,6 +387,25 @@ export function construireBouquet(r, rng, decor, vase, elements = [], max = NB_E
     donnees.rayonMasse += (donnees.rayonCibleMasse - donnees.rayonMasse) * Math.min(1, dt * 3);
   };
   donnees.enCours = () => presents.some((p) => p.arrivee);
+  // Appelle mesure() avec tout le monde à sa place finale (arrivées et décalages terminés), puis remet l'état en cours
+  // (la prochaine image le réapplique). Sert à cadrer le bouquet tel qu'il sera, sans attendre la fin des animations.
+  donnees.poseFinale = (mesure) => {
+    calculerCibles();
+    const sauve = presents.map((p) => ({ courant: { ...p.courant }, visible: p.groupe.visible }));
+    for (const p of presents) {
+      p.courant = { ...p.cible };
+      p.groupe.visible = true;
+      appliquer(p, 0);
+    }
+    try {
+      return mesure();
+    } finally {
+      presents.forEach((p, i) => {
+        p.courant = sauve[i].courant;
+        p.groupe.visible = sauve[i].visible;
+      });
+    }
+  };
 
   for (const el of elements) donnees.ajouter(el, false);
   return bouquet;

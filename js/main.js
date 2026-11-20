@@ -93,7 +93,8 @@ let bouquet = null;
 let ilot = null;
 const piedVase = new THREE.Vector3();
 let scenePause = false; // vrai quand le cabinet cache la scène : on ne la dessine plus
-const cadrage = { zoom: 1, decal: 0 }; // zoom et décalage vertical de la vue (tiroir : la scène monte au-dessus du panneau)
+const cadrage = { zoom: 1, decal: 0, decalX: 0 }; // zoom et décalages de la vue (tiroir : la scène monte au-dessus du panneau)
+let glisseCadrage = null; // établi : { de, vers, debut } ; la vue glisse vers son nouveau centrage
 let apparitionVase = null; // { debut } : le vase arrive d'en haut et se pose quand on le choisit (mode composer)
 let etincelles = null; // gerbe de fin de ligne
 let secousse = null; // petit élan du bouquet complet
@@ -459,6 +460,7 @@ function boucle() {
   }
 
   majRepere(t);
+  majGlisseCadrage(performance.now());
 
   if (etincelles) {
     const age = (t - etincelles.debut) / etincelles.duree;
@@ -746,9 +748,82 @@ if (COMPOSE) {
 
 function appliquerCadrage(w, h) {
   camera.zoom = cadrage.zoom;
-  if (cadrage.decal) camera.setViewOffset(w, h, 0, cadrage.decal * h, w, h);
+  if (cadrage.decal || cadrage.decalX) camera.setViewOffset(w, h, cadrage.decalX * w, cadrage.decal * h, w, h);
   else camera.clearViewOffset();
   camera.updateProjectionMatrix();
+}
+
+// Établi : où tombent le vase et son bouquet à l'écran (px CSS du conteneur) avec un zoom donné et sans décalage,
+// dans leur pose finale (vase posé, éléments arrivés, sans balancement) : { haut, bas, axe }. Sans vase, le point de
+// la mousse où il se posera.
+const coinBoite = new THREE.Vector3();
+function boiteComposition(zoom) {
+  const w = conteneur.clientWidth;
+  const h = conteneur.clientHeight;
+  const cam = camera.clone();
+  cam.zoom = zoom;
+  cam.clearViewOffset();
+  cam.updateProjectionMatrix();
+  if (!vase) {
+    coinBoite.copy(piedVase).project(cam);
+    const y = ((1 - coinBoite.y) / 2) * h;
+    return { haut: y, bas: y, axe: ((coinBoite.x + 1) / 2) * w };
+  }
+  const yVase = vase.position.y;
+  vase.position.y = piedVase.y;
+  const sauveB = bouquet && { rx: bouquet.rotation.x, rz: bouquet.rotation.z, s: bouquet.scale.x };
+  if (bouquet) {
+    bouquet.rotation.set(0, 0, 0);
+    bouquet.scale.setScalar(1);
+  }
+  const mesurer = () => {
+    let haut = Infinity;
+    let bas = -Infinity;
+    for (const objet of [vase, bouquet]) {
+      if (!objet) continue;
+      objet.updateMatrixWorld(true);
+      objet.traverse((o) => {
+        if (!o.isMesh || !o.visible || o === vase.userData.ombreSol) return;
+        let bb = o.geometry.boundingBox;
+        if (o.isInstancedMesh) {
+          if (!o.boundingBox) o.computeBoundingBox();
+          bb = o.boundingBox;
+        } else if (!bb) {
+          o.geometry.computeBoundingBox();
+          bb = o.geometry.boundingBox;
+        }
+        for (let i = 0; i < 8; i++) {
+          coinBoite.set(i & 1 ? bb.max.x : bb.min.x, i & 2 ? bb.max.y : bb.min.y, i & 4 ? bb.max.z : bb.min.z).applyMatrix4(o.matrixWorld).project(cam);
+          const y = ((1 - coinBoite.y) / 2) * h;
+          haut = Math.min(haut, y);
+          bas = Math.max(bas, y);
+        }
+      });
+    }
+    return { haut, bas };
+  };
+  const boite = bouquet?.userData.poseFinale ? bouquet.userData.poseFinale(mesurer) : mesurer();
+  vase.position.y = yVase;
+  if (bouquet) {
+    bouquet.rotation.set(sauveB.rx, 0, sauveB.rz);
+    bouquet.scale.setScalar(sauveB.s);
+  }
+  vase.updateMatrixWorld(true);
+  coinBoite.copy(piedVase).project(cam);
+  boite.axe = ((coinBoite.x + 1) / 2) * w;
+  return boite;
+}
+
+// Fait glisser la vue vers son centrage (0,6 s, départ et arrivée doux).
+function majGlisseCadrage(maintenant) {
+  if (!glisseCadrage) return;
+  const g = glisseCadrage;
+  const s = Math.min(1, (maintenant - g.debut) / 600);
+  const k = s * s * (3 - 2 * s);
+  cadrage.decal = g.de.decal + (g.vers.decal - g.de.decal) * k;
+  cadrage.decalX = g.de.decalX + (g.vers.decalX - g.de.decalX) * k;
+  if (s >= 1) glisseCadrage = null;
+  appliquerCadrage(conteneur.clientWidth, conteneur.clientHeight);
 }
 
 // Les objets construits à part pour un aperçu n'ont pas les réglages qu'appliquerReglages() donne à la scène :
@@ -852,8 +927,10 @@ function apercu(espece, hexCouleur, role, ligne = r.ligne) {
 // Vase et bouquet complets d'une ligne, seuls sur fond transparent, dans une image en portrait (vitrine de la maison).
 // Mise en cache par composition ; la scène principale n'est pas touchée (objets construits à part, puis libérés).
 const cacheBouquets = new Map();
-function apercuBouquet(ligne, nomVase, els = [], L = 200, H = 320) {
-  const cle = JSON.stringify([ligne, nomVase, els, L, H]);
+// ancre 'pied' (petite vitrine de l'établi) : l'axe du vase au milieu de l'image et son pied sur le bord du bas, pour
+// qu'il soit centré dans sa case et posé sur l'étagère même si le bouquet penche d'un côté.
+function apercuBouquet(ligne, nomVase, els = [], L = 200, H = 320, ancre = null) {
+  const cle = JSON.stringify([ligne, nomVase, els, L, H, ancre]);
   if (cacheBouquets.has(cle)) return cacheBouquets.get(cle);
   const d = DAHLIA[ligne];
   const rr = { ...r, ligne, vase: nomVase, vaseMotif: SILHOUETTES[nomVase].motif, ...couleursVase(ligne, nomVase), couleurExterieur: d.exterieur, couleurCoeur: d.coeur, couleurPointe: d.pointe };
@@ -868,10 +945,17 @@ function apercuBouquet(ligne, nomVase, els = [], L = 200, H = 320) {
   const boite = new THREE.Box3().setFromObject(sc);
   const centre = boite.getCenter(new THREE.Vector3());
   const t = boite.getSize(new THREE.Vector3());
+  if (ancre === 'pied') {
+    // Même échelle pour toutes les cases : cadre d'un bouquet complet (2,7 de haut, 1,9 de large, mesurés sur les
+    // 4 vases du 24), symétrique autour de l'axe du vase (x = 0). Un vase seul y paraît donc à sa vraie taille à côté
+    // d'un bouquet complet ; seul un bouquet plus grand que la référence rétrécit pour tenir dans l'image.
+    t.set(Math.max(1.9, 2 * Math.max(-boite.min.x, boite.max.x)), Math.max(2.7, t.y), 0.6);
+    centre.set(0, boite.min.y + t.y / 2, 0);
+  }
   const aspect = L / H;
   const cam = new THREE.PerspectiveCamera(26, aspect, 0.05, 60);
   const tv = Math.tan(THREE.MathUtils.degToRad(13));
-  const dist = Math.max(t.y / 2 / tv, t.x / 2 / (tv * aspect)) * 1.06 + t.z / 2;
+  const dist = Math.max(t.y / 2 / tv, t.x / 2 / (tv * aspect)) * (ancre === 'pied' ? 1.02 : 1.06) + t.z / 2;
   const el = THREE.MathUtils.degToRad(8);
   cam.position.set(0, Math.sin(el), Math.cos(el)).multiplyScalar(dist).add(centre);
   cam.lookAt(centre);
@@ -896,7 +980,15 @@ function apercuBouquet(ligne, nomVase, els = [], L = 200, H = 320) {
   const g = toile.getContext('2d');
   const img = g.createImageData(L, H);
   for (let y = 0; y < H; y++) img.data.set(tampon.subarray((H - 1 - y) * L * 4, (H - y) * L * 4), y * L * 4);
-  g.putImageData(img, 0, 0);
+  let bas = 0;
+  if (ancre === 'pied') {
+    // Le pied du vase descend sur le bord du bas : on mesure la marge vide sous le dernier pixel opaque.
+    let y = H - 1;
+    const opaque = (yy) => { for (let x = 0; x < L; x++) if (img.data[(yy * L + x) * 4 + 3] > 24) return true; return false; };
+    while (y > 0 && !opaque(y)) y--;
+    bas = H - 1 - y;
+  }
+  g.putImageData(img, 0, bas);
   const url = toile.toDataURL('image/png');
   rt.dispose();
   sc.traverse((o) => {
@@ -918,8 +1010,30 @@ const api = {
   // mode : 'tiroir' | 'ligne' | rien (plein écran) | { zoom, decal } (cadrage sur mesure, l'établi).
   cadrer(mode) {
     const modes = { tiroir: { zoom: 0.72, decal: 0.16 }, ligne: { zoom: 0.9, decal: 0.05 } };
-    Object.assign(cadrage, typeof mode === 'object' && mode ? mode : modes[mode] || { zoom: 1, decal: 0 });
+    glisseCadrage = null;
+    Object.assign(cadrage, { decalX: 0 }, typeof mode === 'object' && mode ? mode : modes[mode] || { zoom: 1, decal: 0 });
     appliquerCadrage(conteneur.clientWidth, conteneur.clientHeight);
+  },
+  // Établi : centre le vase et son bouquet (pose finale) entre haut et bas (px de la fenêtre), l'axe du vase au milieu
+  // de la largeur. hauteurMin (px) : une composition plus petite compte comme si elle montait jusque-là depuis le pied
+  // du vase (le vase seul reste près de la table et le bouquet grandit vers le milieu ; sans vase, la mousse se place
+  // comme sous un vase). doux : la vue glisse (0,6 s).
+  centrer({ haut, bas, zoom, hauteurMin = 0, doux = false }) {
+    const w = conteneur.clientWidth;
+    const h = conteneur.clientHeight;
+    const dy = conteneur.getBoundingClientRect().top;
+    const boite = boiteComposition(zoom);
+    const sommet = Math.min(boite.haut, boite.bas - hauteurMin);
+    const vers = { decal: ((sommet + boite.bas) / 2 - ((haut + bas) / 2 - dy)) / h, decalX: (boite.axe - w / 2) / w };
+    cadrage.zoom = zoom;
+    if (doux && !MOUVEMENT_REDUIT && (Math.abs(vers.decal - cadrage.decal) * h > 1 || Math.abs(vers.decalX - cadrage.decalX) * w > 1)) {
+      glisseCadrage = { de: { decal: cadrage.decal, decalX: cadrage.decalX }, vers, debut: performance.now() };
+      appliquerCadrage(w, h);
+      return;
+    }
+    glisseCadrage = null;
+    Object.assign(cadrage, vers);
+    appliquerCadrage(w, h);
   },
   // Pose la composition d'une ligne : vase (ou mousse seule), éléments déjà là, éléments nouveaux qui se posent.
   // repere (établi) : anneau doux autour des éléments nouveaux (ou du vase s'il est nouveau) ; sinon aucun.

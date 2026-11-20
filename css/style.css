@@ -415,7 +415,7 @@ body.app .titre, body.app .actions { display: none; }
 /* ---------- L'établi des bouquets (?etabli=1, docs/etabli.md) ---------- */
 .etabli {
   --bois: #74492D; --bois-clair: #8A5E3C; --bois-arete: #A8744A; --kraft: #D8B47E; --or: #E0A030; --encre-forte: #3A2416; --creme-claire: #F6EEDF;
-  --haut-entete: 64px; --bas-scene: 50dvh;
+  --haut-entete: 58px; --haut-vitrine: 128px; --bas-scene: 50dvh;
   position: fixed; inset: 0; z-index: 6; display: flex; flex-direction: column; pointer-events: none; color: var(--encre);
 }
 @supports not (height: 1dvh) { .etabli { --bas-scene: 50vh; } }
@@ -435,7 +435,7 @@ body.app .titre, body.app .actions { display: none; }
 .etabli-titre { flex: 1 1 auto; min-width: 0; text-align: center; }
 .etabli-titre h1 { margin: 0; font-size: 1.2rem; font-weight: 700; line-height: 1.15; }
 .etabli-titre p { margin: 2px 0 0; font-size: 0.8rem; color: #6B4A2E; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.etabli-scene { flex: none; position: relative; height: calc(var(--bas-scene) - var(--haut-entete) - env(safe-area-inset-top)); }
+.etabli-scene { flex: none; position: relative; height: calc(var(--bas-scene) - var(--haut-entete) - var(--haut-vitrine) - env(safe-area-inset-top)); }
 .etabli-lien { position: absolute; left: 12px; top: 4px; }
 .etabli-nom-vase {
   position: absolute; left: 22px; bottom: 26px; padding: 3px 9px; border-radius: 4px; background: #E9D5B0; color: var(--encre-forte);
@@ -551,3 +551,57 @@ body.app .titre, body.app .actions { display: none; }
 .etabli.barre-c .etabli-bouton.danger, .etabli.barre-d .etabli-bouton.danger { border: 0; background: none; padding: 0 6px; font-weight: 500; text-decoration: underline; text-underline-offset: 3px; }
 .etabli.barre-d #etabli-defaire { width: 52px; height: 52px; padding: 0; justify-content: center; border-radius: 50%; font-size: 0; gap: 0; }
 .etabli.barre-d #etabli-defaire .icone { width: 22px; height: 22px; }
+
+/* ---------- E4 · La petite vitrine de l'établi (les 4 semaines, à la place des flèches) ---------- */
+.etabli-entete .etabli-lien { position: static; }
+.etabli-vitrine {
+  flex: none; position: relative; height: 124px; margin: 0 12px 4px; box-sizing: border-box; overflow: hidden; pointer-events: auto;
+  border: 5px solid #7A5236; border-radius: 16px 16px 6px 6px; background: linear-gradient(180deg, #24325F, #2B3A6E 60%, #33447A);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.25), 0 3px 8px rgba(90, 53, 24, 0.25);
+}
+.etabli-vitrine .flocon { position: absolute; width: 3px; height: 3px; border-radius: 50%; background: #F4F1EC; opacity: 0.8; }
+.etabli-vitrine .flocon:nth-child(1) { top: 8px; left: 6%; }
+.etabli-vitrine .flocon:nth-child(2) { top: 14px; left: 37%; width: 2px; height: 2px; }
+.etabli-vitrine .flocon:nth-child(3) { top: 6px; left: 66%; }
+.etabli-vitrine .flocon:nth-child(4) { top: 18px; left: 86%; width: 2px; height: 2px; }
+.etabli-vitrine .flocon:nth-child(5) { top: 30px; left: 22%; width: 2px; height: 2px; opacity: 0.55; }
+.etabli-vitrine-etagere { position: absolute; left: 0; right: 0; bottom: 20px; height: 7px; background: #9A6A44; border-top: 2px solid #B9875A; box-shadow: 0 3px 0 rgba(0, 0, 0, 0.2); }
+.etabli-vitrine-cases { position: absolute; inset: 0 4px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+.vitrine-case {
+  position: relative; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 114px; min-width: 44px;
+  padding: 0 0 27px; box-sizing: border-box; border: 0; border-radius: 10px; background: transparent; cursor: pointer;
+}
+.vitrine-case:focus-visible { outline: 2px solid #F2C77A; outline-offset: -2px; }
+.vitrine-halo {
+  position: absolute; bottom: 22px; left: 12px; right: 12px; height: 12px; border-radius: 50%; background: #FFC56B; opacity: 0;
+  filter: blur(1.5px);
+}
+.vitrine-case[aria-current="true"] .vitrine-halo { opacity: 0.6; animation: vitrine-halo 3.2s ease-in-out infinite; }
+@keyframes vitrine-halo { 0%, 100% { opacity: 0.5; } 50% { opacity: 0.72; } }
+.vitrine-objet { position: relative; display: flex; align-items: flex-end; justify-content: center; width: 66px; height: 80px; }
+/* L'image est cadrée sur l'axe du vase, pied sur son bord du bas (main.js, ancre 'pied') : centré et posé sur l'étagère. */
+.vitrine-bouquet { display: block; width: 66px; height: 80px; object-fit: contain; animation: vitrine-apparait 0.3s ease-out; }
+@keyframes vitrine-apparait { from { opacity: 0; } to { opacity: 1; } }
+.vitrine-paquet { position: relative; width: 30px; height: 42px; border-radius: 9px 9px 6px 6px; background: #C9A26B; box-shadow: inset -6px 0 0 rgba(0, 0, 0, 0.08); }
+.vitrine-paquet::before { content: ''; position: absolute; left: 14px; top: 0; bottom: 0; width: 2px; background: #7A5236; }
+.vitrine-paquet::after { content: ''; position: absolute; top: 16px; left: 0; right: 0; height: 2px; background: #7A5236; }
+.vitrine-paquet.fonce { background: #B08A55; }
+.vitrine-paquet.fonce::before, .vitrine-paquet.fonce::after { background: #B0302E; }
+.vitrine-date { position: absolute; bottom: 4px; left: 0; right: 0; text-align: center; font-size: 0.68rem; color: #CBD3EA; white-space: nowrap; }
+.vitrine-case[aria-current="true"] .vitrine-date { color: #F2C77A; font-weight: 700; }
+.etabli.calme .vitrine-halo, .etabli.calme .vitrine-bouquet { animation: none; }
+@media (prefers-reduced-motion: reduce) { .vitrine-halo, .vitrine-bouquet { animation: none; } }
+/* Planche E4 (essais, &ep=) : la B (vitrine de 124 px, miniatures 66 x 80) est devenue la version par défaut ;
+   a l'ancienne petite vitrine (104 px, miniatures 54 x 62), c vitrine de jour (bois clair, fond crème), d sans les dates. */
+.etabli.petite-a { --haut-vitrine: 108px; }
+.etabli.petite-a .etabli-vitrine { height: 104px; }
+.etabli.petite-a .vitrine-case { height: 94px; }
+.etabli.petite-a .vitrine-objet, .etabli.petite-a .vitrine-bouquet { width: 54px; height: 62px; }
+.etabli.petite-c .etabli-vitrine { border-color: #9A6A44; background: linear-gradient(180deg, #F6E9CF, #EBD6AE); }
+.etabli.petite-c .etabli-vitrine .flocon { display: none; }
+.etabli.petite-c .vitrine-date { color: #6B4A2E; }
+.etabli.petite-c .vitrine-case[aria-current="true"] .vitrine-date { color: #A0620E; }
+.etabli.petite-d .vitrine-date { display: none; }
+.etabli.petite-d .etabli-vitrine-etagere { bottom: 10px; }
+.etabli.petite-d .vitrine-case { padding-bottom: 17px; }
+.etabli.petite-d .vitrine-halo { bottom: 12px; }

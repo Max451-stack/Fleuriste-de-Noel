@@ -1,6 +1,7 @@
 {
-  "_verdicts": "2026-11-20 : établi gardé, planches E1, E2, E3 variante A",
-  "cadrage": { "zoomParHauteurLibre": 1.42, "descente": 0.05 },
+  "_verdicts": "2026-11-20 : établi gardé, planches E1, E2, E3 variante A ; E4 petite vitrine gardée, planche E4 variante B, 60 i/s au téléphone, pots centrés",
+  "cadrage": { "zoomParHauteurLibre": 1.6, "centrage": "vase et bouquet au milieu de la zone libre, axe du vase au milieu de l'écran", "hauteurMinZone": 0.62, "glisseSecondes": 0.6 },
+  "petiteVitrine": { "hauteurPx": 124, "caseHauteurPx": 114, "miniaturePx": [66, 80], "renduPx": [132, 160], "etagereBasPx": 20, "referenceBouquet": { "hauteur": 2.7, "largeur": 1.9 } },
   "etiquettes": { "inclinaisonDegres": [-4, 3, -2, 4, -3, 2], "balancementDegres": 1.6, "balancementSecondes": 5.2, "largeurMinPx": 52, "hauteurMinPx": 112 },
   "repere": { "rayonFacteur": 2.3, "opacite": 0.6, "entreeApresSecondes": 0.35, "pouls": 0.03 },
   "feuille": { "hauteurMaxEcran": 0.5 },
