@@ -17,7 +17,10 @@ import { PALETTES } from './palettes.js';
 const RACINE = new URL('../assets/laine/', import.meta.url);
 const FORMES = ['dahlia', 'fleur_ronde', 'fleur_ronde_6', 'nerine', 'allium', 'pompon', 'echinops', 'epi', 'orchidee', 'kangourou',
   'clochette', 'nepenthes', 'amarante', 'remplissage', 'feuille', 'feuille_ronde', 'feuille_legere', 'housse_jarre', 'housse_potiche',
-  'housse_rond', 'ilot', 'mercerie'];
+  'housse_rond', 'ilot', 'mercerie',
+  // Semaines 3 et 4 (versions retenues dans references/fleurs-laine/LISEZMOI.md : leucospermum net léger, protéa C léger,
+  // houx C ; gloriosa, héliconia, lanterne).
+  'leucospermum', 'protea', 'houx', 'gloriosa', 'heliconia', 'lanterne'];
 // Fleurs rondes lissées (mailles régulières du cœur au bord) : seulement pour la vue en grand, chargées à la demande.
 const LISSES = { fleur_ronde: 'fleur_ronde_lisse', fleur_ronde_6: 'fleur_ronde_6_lisse' };
 const P = new URLSearchParams(location.search);
@@ -25,23 +28,46 @@ const DUVET = P.get('duvet') !== '0';
 const FUSION = P.get('fusion') !== '0';
 const DUVET_LUMINEUX = 0.42; // vue « site » de l'essai
 
-// Palette de la ligne II : lilas vif, lilas clair, corail, rose vif, vert ; crème des boutons.
+// Palettes des lignes en laine (js/palettes.js). II : lilas vif, lilas clair, corail, rose vif, vert. III : orange,
+// jaune doré, rouge, crème, vert sombre. IV : rouge, rouge clair, blanc, bordeaux, vert. Crème des boutons.
 const [LILAS_VIF, LILAS_CLAIR, CORAIL, ROSE_VIF] = PALETTES.II.couleurs;
+const [ORANGE, JAUNE, ROUGE_III, CREME_III] = PALETTES.III.couleurs;
+const [ROUGE, ROUGE_CLAIR, BLANC, BORDEAUX, VERT_IV] = PALETTES.IV.couleurs;
 const C = { vert: '#6E9B4F', creme: '#F6EFE6' };
 const VERT_TIGE = '#5E8545';
-// Teinte d'accent (col de la housse, fil des boutons, sépales, labelles…) : une autre couleur de la palette.
-const ACCENT = { [LILAS_VIF]: CORAIL, [LILAS_CLAIR]: LILAS_VIF, [CORAIL]: LILAS_CLAIR, [ROSE_VIF]: LILAS_CLAIR };
+// Teinte d'accent (col de la housse, fil des boutons, sépales, labelles…) : une autre couleur de la palette de la
+// ligne (leucospermum : jaune sur orange, blanc sur rouge, d'après references/fleurs-laine/LISEZMOI.md).
+const ACCENT = {
+  [LILAS_VIF]: CORAIL, [LILAS_CLAIR]: LILAS_VIF, [CORAIL]: LILAS_CLAIR, [ROSE_VIF]: LILAS_CLAIR, [PALETTES.II.couleurs[4]]: LILAS_CLAIR,
+  [ORANGE]: JAUNE, [JAUNE]: ORANGE, [ROUGE_III]: CREME_III, [CREME_III]: ORANGE, [PALETTES.III.couleurs[4]]: JAUNE,
+  [ROUGE]: BLANC, [ROUGE_CLAIR]: BLANC, [BLANC]: ROUGE, [BORDEAUX]: BLANC, [VERT_IV]: ROUGE,
+};
 const accent = (t) => ACCENT[t] || LILAS_CLAIR;
+const ligneDeTeinte = (t) => (PALETTES.III.couleurs.includes(t) ? 'III' : PALETTES.IV.couleurs.includes(t) ? 'IV' : 'II');
+// Accents propres à une espèce (LISEZMOI des fleurs) : gloriosa bordée de jaune doré (III) ou de blanc (IV), protéa au
+// cœur et aux mèches blancs ou crème, héliconia bordé de vert.
+const ACCENT_ESPECE = {
+  gloriosa: { III: JAUNE, IV: BLANC },
+  protea: { II: C.creme, III: CREME_III, IV: BLANC },
+  heliconia: { II: C.vert, III: '#6E9B4F', IV: '#6E9B4F' },
+};
+const accentDe = (espece, t) => ACCENT_ESPECE[espece]?.[ligneDeTeinte(t)] || accent(t);
 // Remplissage : deux teintes de fleurettes et l'accent des cœurs et des petits pompons (comme les bouquets témoins).
-const REMPL = [LILAS_CLAIR, ROSE_VIF, CORAIL];
+const REMPLISSAGES = { II: [LILAS_CLAIR, ROSE_VIF, CORAIL], III: [JAUNE, CREME_III, ORANGE], IV: [BLANC, ROUGE_CLAIR, ROUGE] };
+const REMPL = REMPLISSAGES.II;
+const remplDe = (ligne) => REMPLISSAGES[ligne] || REMPL;
+// Vert du feuillage du houx (rôle « f ») : celui de la ligne quand il en a un.
+const FEUILLAGE = { II: C.vert, III: '#55703F', IV: VERT_IV };
 
 // ------------------------------------------------------------------------------------------------ composition
 // Réglages retenus après les tests du 21 novembre (bouquet_blender.py, REGLAGES).
 const COMPO = { taille: 1.12, resserre: 0.9, hauteur: 0.85, passes: 3, remplissageK: 1.2, collier: 12, collierK: 1.2, gerbes: 8, feuillesTiges: 2, aeriennes: 4, tailleAeriennes: 1.12 };
 // Rayon visible d'une tête en fraction de R (une boule pleine pèse plus qu'une fleur ouverte au même rayon) et point
 // d'attache de la tige sous le centre (fraction de R).
-const TAILLE = { dahlia: 0.95, anemone: 1.0, scabieuse: 1.0, nerine: 0.95, allium_schubertii: 1.0, gomphrena: 0.6, echinops: 0.7 };
-const ATTACHE = { dahlia: 0.7, gomphrena: 0.6, echinops: 0.65, allium_schubertii: 0.05, anemone: 0.1, scabieuse: 0.1, nerine: 0.0 };
+const TAILLE = { dahlia: 0.95, anemone: 1.0, scabieuse: 1.0, nerine: 0.95, allium_schubertii: 1.0, gomphrena: 0.6, echinops: 0.7,
+  leucospermum: 0.95, protea: 1.0, gloriosa: 1.0, hellebore: 0.95 };
+const ATTACHE = { dahlia: 0.7, gomphrena: 0.6, echinops: 0.65, allium_schubertii: 0.05, anemone: 0.1, scabieuse: 0.1, nerine: 0.0,
+  leucospermum: 0.05, protea: 0.05, gloriosa: 0.0, hellebore: 0.1 };
 // Têtes « aériennes » (beaucoup de vide dans leur silhouette) : fleurettes autour, et deux cœurs de plus dans les trous.
 const AERIENNES = new Set(['nerine', 'allium_schubertii']);
 // Boules pleines : elles ne doivent pas s'interpénétrer du tout (les fleurs ouvertes peuvent se chevaucher un peu).
@@ -54,7 +80,13 @@ const SERRAGE_AERIEN = 0.7;
 const COEUR_AERIEN = 0.55;
 const ECHELLE_LIGNE = 1.15;
 const ECHELLE_FOLLE = 1.1;
+// Échelles propres (docs/laine-integration.md) : l'héliconia égale l'eremurus ; houx et lanterne, plus petits que nature
+// en touche folle, sont agrandis ; la gloriosa, une tête, prend la taille d'une tête moyenne quand elle est la touche folle.
+const ECHELLE_PLANTE = { heliconia: 1.55, houx: 2.2, lanterne: 1.45, gloriosa: 1.6 };
 const PENDANTES = new Set(['fuchsia', 'amarante', 'nepenthes']);
+// Touches folles qui partent vers +X et retombent (houx, lanterne) : elles tournent autour de la verticale dans le sens
+// de la tige.
+const VERS_X = new Set(['houx', 'lanterne']);
 // Remplissage du site (js/bouquet.js, PLANTES 2 à 12, dans le même ordre) : sorte, inclinaison, azimut, longueur.
 const REMPLISSAGE = [
   ['remplissage', 15, 195, 1.45], ['remplissage', 12, 340, 1.40], ['mini', 24, 250, 0.95], ['mini', 18, 300, 0.95],
@@ -64,7 +96,9 @@ const REMPLISSAGE = [
 // Trous typiques entre les grappes (relatifs au col) : les cœurs de fleurettes des lignes à têtes aériennes.
 const TROUS = [[0.02, 0.74, 0.12], [0.16, 0.98, 0.08]];
 const FORME_DE = { dahlia: 'dahlia', anemone: 'fleur_ronde', scabieuse: 'fleur_ronde_6', nerine: 'nerine', allium_schubertii: 'allium', gomphrena: 'pompon',
-  echinops: 'echinops', eremurus: 'epi', orchidee: 'orchidee', kangourou: 'kangourou', fuchsia: 'clochette', nepenthes: 'nepenthes', amarante: 'amarante' };
+  echinops: 'echinops', eremurus: 'epi', orchidee: 'orchidee', kangourou: 'kangourou', fuchsia: 'clochette', nepenthes: 'nepenthes', amarante: 'amarante',
+  leucospermum: 'leucospermum', protea: 'protea', gloriosa: 'gloriosa', heliconia: 'heliconia', houx: 'houx', lanterne: 'lanterne',
+  hellebore: 'fleur_ronde' };
 // Les pièces d'un élément « plante » sont fixes dans leur pivot (pas d'inclinaison recalculée) : la tige et la forme
 // sont posées directement aux coordonnées du bouquet (relatives au col). js/bouquet.js enfonce le pivot de 0,2.
 const PLACE_FIXE = { incl: 0, az: 0, echelle: 1, decal: [0, 0], yaw: 0 };
@@ -265,7 +299,7 @@ export async function chargerLaine(renderer) {
 
   const HALO = [1, 0.0055, 0.3, 0.2, 0.62];
   // Une espèce : sa forme Blender, la teinte choisie (palette de la ligne) et la teinte d'accent de ses zones.
-  function espece(nom, t, a = accent(t), ombre = true) {
+  function espece(nom, t, a = accentDe(nom, t), ombre = true) {
     const H = HALO;
     switch (nom) {
       case 'dahlia': return forme('dahlia', { coeur: mat(t), coupelles: mat(t) }, {}, ombre);
@@ -281,6 +315,15 @@ export async function chargerLaine(renderer) {
       case 'fuchsia': return forme('clochette', { cloche: mat(t), sepales: mat(a), pistil: mat(a, 'crochet', 0.3) }, { cloche: H }, ombre);
       case 'nepenthes': return forme('nepenthes', { urne: mat(t), col: mat(a, 'tricot'), couvercle: mat(t), vrille: mat(C.vert, 'feutre') }, {}, ombre);
       case 'amarante': return forme('amarante', { cordons: mat(t, 'tricot', 1.0) }, { cordons: H }, ombre);
+      // Semaines 3 et 4 (ESPECES de bouquet_blender.py : t teinte, a accent, v vert des tiges, f vert du feuillage).
+      case 'leucospermum': return forme('leucospermum', { coussin: mat(t, 'feutre', 0.8), styles: mat(t, 'tricot', 0.5), boutons: mat(a, 'feutre', 0.6), calice: mat(VERT_TIGE, 'crochet', 0.6) }, {}, ombre);
+      case 'gloriosa': return forme('gloriosa', { petales: mat(t, 'crochet', 0.8), bords: mat(a, 'crochet', 0.4), etamines: mat(VERT_TIGE, 'feutre', 0.5), coeur: mat(VERT_TIGE, 'feutre', 0.5) }, {}, ombre);
+      case 'protea': return forme('protea', { bractees: mat(t, 'crochet', 0.9), coeur: mat(a, 'feutre', 0.8), meches: mat(a, 'crochet', 0.4) }, {}, ombre);
+      case 'houx': return forme('houx', { rameau: mat(VERT_TIGE, 'feutre', 0.6), feuilles: mat(FEUILLAGE[ligneDeTeinte(t)], 'crochet', 0.45), baies: mat(t, 'feutre', 0.7) }, {}, ombre);
+      case 'heliconia': return forme('heliconia', { bractees: mat(t, 'crochet', 0.9), bords: mat(a, 'crochet', 0.4), axe: mat(VERT_TIGE, 'feutre', 0.6) }, {}, ombre);
+      case 'lanterne': return forme('lanterne', { lanternes: mat(t, 'tricot', 0.9), tige: mat(VERT_TIGE, 'feutre', 0.6) }, {}, ombre);
+      // L'hellébore n'a pas encore de forme en laine : la fleur ronde (bouton crème) en attendant.
+      case 'hellebore': return forme('fleur_ronde', { corolle: mat(t), bouton: BOUTON, fil: mat(a, 'crochet', 0.4) }, {}, ombre);
       case 'mini': return forme('pompon', { pompon: mat(t, 'feutre', 1.0) }, {}, false); // petit pompon du remplissage, sans duvet
       case 'feuille': return forme('feuille_legere', { feuille: mat(C.vert) }, {}, false);
       case 'remplissage': return forme('remplissage', { fleurettes: mat(t), coeurs: mat(a), pedicelles: mat(C.vert, 'feutre', 0.6) }, {}, false);
@@ -288,7 +331,7 @@ export async function chargerLaine(renderer) {
         return forme(`housse_${nom}`, { corps: mat(t, 'tricot', 1.3), col: mat(a, 'tricot', 1.2) }, { corps: H, col: H });
       case 'ilot': return forme('ilot', { dessus: mat('#6A9A40', 'crochet', 1.4, 0.9), tranche: mat('#8C5B3A', 'tricot', 1.0), boudin: mat('#557D37', 'tricot', 1.0) },
         { dessus: [2, 0.012, 0.14, 0.1] });
-      case 'mercerie': return forme('mercerie', { boutons: boutonCouleur(a), epingles: METAL, perles: PERLE, pelote: mat(LILAS_CLAIR, 'tricot', 0.6) });
+      case 'mercerie': return forme('mercerie', { boutons: boutonCouleur(a), epingles: METAL, perles: PERLE, pelote: mat(remplDe(ligneDeTeinte(a))[0], 'tricot', 0.6) });
       default: return null; // pas en laine : la version peinte reste
     }
   }
@@ -338,6 +381,15 @@ export async function chargerLaine(renderer) {
     };
     return courbe;
   }
+  // Touche folle : ce qui pend reste vertical ; ce qui part vers +X (houx, lanterne) tourne autour de la verticale dans le
+  // sens de la tige ; le reste suit la fin de la tige.
+  function poserBout(objet, courbe, pendante, versX) {
+    if (!versX) return auBout(objet, courbe, pendante);
+    objet.position.copy(courbe.getPoint(1));
+    const t = courbe.getTangent(1);
+    objet.rotation.set(0, Math.atan2(-t.z, t.x), 0);
+    return objet;
+  }
   // Pose un objet au bout d'une tige : son axe +Y suit la fin de la tige ; ce qui pend reste vertical.
   function auBout(objet, courbe, pendante = false) {
     objet.position.copy(courbe.getPoint(1));
@@ -385,7 +437,10 @@ export async function chargerLaine(renderer) {
     const radial = new THREE.Vector3(centre.x, 0, centre.z).normalize();
     // L'axe de la tête suit la fin de sa tige (bouquet_blender.py : courbe du col vers la tête, point milieu à 35 % de
     // l'écart et 45 % de la hauteur) : les têtes basses penchent vers l'extérieur, les hautes regardent le ciel.
-    const axe = new THREE.Vector3(centre.x * 0.65, Math.max(0.05, centre.y * 0.55), centre.z * 0.65).normalize();
+    const axe = el.espece === 'hellebore'
+      ? radial.clone().multiplyScalar(0.6).add(new THREE.Vector3(0, 0.15, 0.78)).normalize() // l'hellébore baisse la tête
+      : new THREE.Vector3(centre.x * 0.65, Math.max(0.05, centre.y * 0.55), centre.z * 0.65).normalize();
+    const rempl = remplDe(ctx.r.ligne);
     const aer = AERIENNES.has(el.espece);
     const visible = COMPO.taille * (TAILLE[el.espece] ?? 0.9) * v.R * (aer ? COMPO.tailleAeriennes : 1);
     const groupe = new THREE.Group();
@@ -410,7 +465,7 @@ export async function chargerLaine(renderer) {
         const off = new THREE.Vector3(Math.cos(ang) * v.R * 0.55, -v.R * (0.35 + 0.15 * (j % 2)), Math.sin(ang) * v.R * 0.4);
         const p = centre.clone().add(off);
         const dir = p.clone().sub(new THREE.Vector3(0, -0.12, 0)).normalize();
-        const o = espece('remplissage', REMPL[j % 2], REMPL[2]);
+        const o = espece('remplissage', rempl[j % 2], rempl[2]);
         const s = g.entre(1.3, 1.6) * COMPO.remplissageK;
         o.scale.setScalar(s);
         o.position.copy(off.applyQuaternion(inv));
@@ -455,6 +510,7 @@ export async function chargerLaine(renderer) {
     contenu.position.y = 0.2; // compense l'enfoncement du pivot par js/bouquet.js
     contenu.userData.laine = true;
     const slot = H.PLANTES[el.index].slot;
+    const rempl = remplDe(ctx.r.ligne);
     if (slot) {
       const t = el.couleur;
       if (!FORME_DE[el.espece]) return null;
@@ -462,14 +518,15 @@ export async function chargerLaine(renderer) {
       const fin0 = ligne ? new THREE.Vector3(-0.08, 1.42, -0.18) : new THREE.Vector3(0.62, 0.22, 0.30);
       const courbe = tigeVers(contenu, g, H, fin0, ligne ? [-0.03, 0.7, -0.08] : [0.36, 0.40, 0.2]);
       const o = espece(el.espece, t);
-      const ech = ligne ? ECHELLE_LIGNE : ECHELLE_FOLLE;
+      const ech = ECHELLE_PLANTE[el.espece] ?? (ligne ? ECHELLE_LIGNE : ECHELLE_FOLLE);
       const pend = !ligne && PENDANTES.has(el.espece);
+      const versX = !ligne && VERS_X.has(el.espece);
       o.scale.setScalar(ech);
-      contenu.add(piece(auBout(o, courbe, pend), rayonForme(FORME_DE[el.espece]) * ech * 0.6, slot));
+      contenu.add(piece(poserBout(o, courbe, pend, versX), rayonForme(FORME_DE[el.espece]) * ech * 0.6, slot));
       // Dégagement : le bout de la tige s'écarte (facteur sur la distance à l'axe) ou tourne autour du vase (degrés).
       o.userData.piece.deplacer = (facteur, dAz) => {
         const fin2 = new THREE.Vector3(fin0.x * facteur, fin0.y, fin0.z * facteur).applyAxisAngle(new THREE.Vector3(0, 1, 0), THREE.MathUtils.degToRad(dAz));
-        auBout(o, courbe.vers(fin2), pend);
+        poserBout(o, courbe.vers(fin2), pend, versX);
       };
     } else {
       const k = el.index - 2;
@@ -491,7 +548,7 @@ export async function chargerLaine(renderer) {
         }
         const courbe = tigeVers(contenu, g, H, new THREE.Vector3(0, -0.05, 0).addScaledVector(d, L * 0.8));
         const mini = so === 'mini';
-        const o = mini ? espece('mini', REMPL[2]) : espece('remplissage', REMPL[i % 2], REMPL[2]);
+        const o = mini ? espece('mini', rempl[2]) : espece('remplissage', rempl[i % 2], rempl[2]);
         const s = mini ? 0.6 * COMPO.remplissageK : g.entre(1.35, 1.7) * COMPO.remplissageK;
         o.scale.setScalar(s);
         contenu.add(piece(auBout(o, courbe), rayonForme(mini ? 'pompon' : 'remplissage') * s * 0.75, 'fleurette'));
@@ -556,7 +613,8 @@ export async function chargerLaine(renderer) {
     return c;
   }
   // Deux cœurs de fleurettes dans les trous entre les grappes, quand la ligne a au moins deux grappes aériennes.
-  function coeurs(graine, H) {
+  function coeurs(graine, H, ligne = 'II') {
+    const REMPL = remplDe(ligne);
     const g = H.creerAleatoire(graine + 777);
     const c = new THREE.Group();
     c.userData.laine = true;

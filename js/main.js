@@ -96,8 +96,8 @@ const piedVase = new THREE.Vector3();
 let scenePause = false; // vrai quand le cabinet cache la scène : on ne la dessine plus
 const cadrage = { zoom: 1, decal: 0, decalX: 0 }; // zoom et décalages de la vue (tiroir : la scène monte au-dessus du panneau)
 let glisseCadrage = null; // établi : { de, vers, debut } ; la vue glisse vers son nouveau centrage
-// Ateliers (docs/ateliers.md) : la ligne II en laine par défaut (js/ateliers.js, js/laine.js ; ?ateliers=0 la remet
-// dans le style peint). La laine se charge au démarrage ; tant qu'elle ne l'est pas, rien n'est dessiné en laine.
+// Ateliers (docs/ateliers.md) : les lignes II, III et IV en laine par défaut (js/ateliers.js, js/laine.js ; ?ateliers=0
+// les remet dans le style peint). La laine se charge au démarrage ; tant qu'elle ne l'est pas, rien n'est dessiné en laine.
 const habitsLaine = []; // objets de laine posés directement dans la scène (îlot, mercerie), retirés à chaque reconstruction
 const laineDe = (ligne) => (enLaine(ligne) && !AVEC_FLEUR ? atelier.laine : null);
 let apparitionVase = null; // { debut } : le vase arrive d'en haut et se pose quand on le choisit (mode composer)
@@ -1255,9 +1255,9 @@ if (AVEC_LAINE && !AVEC_FLEUR) {
     .then((l) => {
       atelier.laine = l;
       l.eclairer(scene, U.uLumDir.value);
-      for (const cle of [...cacheApercus.keys()]) if (cle.startsWith('II|')) cacheApercus.delete(cle);
-      for (const cle of [...cacheBouquets.keys()]) if (cle.startsWith('["II"')) cacheBouquets.delete(cle);
-      if (r.ligne === 'II') reconstruire();
+      for (const cle of [...cacheApercus.keys()]) if (enLaine(cle.split('|')[0])) cacheApercus.delete(cle);
+      for (const cle of [...cacheBouquets.keys()]) if (enLaine(JSON.parse(cle)[0])) cacheBouquets.delete(cle);
+      if (enLaine(r.ligne)) reconstruire();
       window.__laine = l; // pour les essais (captures)
       return l;
     })

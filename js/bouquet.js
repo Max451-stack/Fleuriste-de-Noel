@@ -451,7 +451,7 @@ export function construireBouquet(r, rng, decor, vase, elements = [], max = NB_E
     }
     const aer = new Set(presents.filter((p) => p.vedette && atelier.aerienne(p.el.espece)).map((p) => Math.floor(p.el.index / 3)));
     if (aer.size >= 2 && !coeurs) {
-      coeurs = atelier.coeurs(graine, aides);
+      coeurs = atelier.coeurs(graine, aides, r.ligne);
       bouquet.add(coeurs);
       donnees.triangles += atelier.compter(coeurs);
     }
