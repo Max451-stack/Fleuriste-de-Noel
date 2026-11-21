@@ -579,9 +579,15 @@ export function demarrerApp(api) {
 
   // ---------- Arrivée ----------
   // Cabinet : le tiroir du jour s'ouvre tout seul. Maison : on arrive devant la maison, la fenêtre du jour allumée.
-  if (accueilMaison) montrerMaison();
-  else if (aujourdhui >= 1 && aujourdhui <= 24) ouvrirTiroir(Math.min(aujourdhui, 24));
-  else montrerCabinet();
+  const arriver = () => {
+    if (accueilMaison) montrerMaison();
+    else if (aujourdhui >= 1 && aujourdhui <= 24) ouvrirTiroir(Math.min(aujourdhui, 24));
+    else montrerCabinet();
+  };
+  // La ligne II (en laine) est commencée : on attend la laine (au plus 10 s) pour que la maison, ses jardinières, sa
+  // vitrine et l'établi la montrent tout de suite.
+  if (aujourdhui >= 7 && api.attendreLaine) api.attendreLaine().then(arriver);
+  else arriver();
   // Essais : &bienvenue=1 la montre toujours, &bienvenue=0 jamais (captures).
   const essaiBienvenue = params.get('bienvenue');
   if (essaiBienvenue === '1' || (essaiBienvenue !== '0' && !lireDrapeau())) montrerBienvenue();

@@ -16,6 +16,7 @@ import { construireVase, orienterOmbreVase, SILHOUETTES, MOTIFS } from './vase.j
 import { DECOR, DAHLIA, PALETTES } from './palettes.js';
 import { REGLAGES_DEFAUT, couleursVase } from './reglages.js';
 import { creerAleatoire as creerAleatoireLocal } from './aleatoire.js';
+import { AVEC_LAINE, enLaine, atelier } from './ateliers.js';
 
 const params = new URLSearchParams(location.search);
 const DEBUG = params.has('debug');
@@ -95,6 +96,10 @@ const piedVase = new THREE.Vector3();
 let scenePause = false; // vrai quand le cabinet cache la scène : on ne la dessine plus
 const cadrage = { zoom: 1, decal: 0, decalX: 0 }; // zoom et décalages de la vue (tiroir : la scène monte au-dessus du panneau)
 let glisseCadrage = null; // établi : { de, vers, debut } ; la vue glisse vers son nouveau centrage
+// Ateliers (docs/ateliers.md) : la ligne II en laine par défaut (js/ateliers.js, js/laine.js ; ?ateliers=0 la remet
+// dans le style peint). La laine se charge au démarrage ; tant qu'elle ne l'est pas, rien n'est dessiné en laine.
+const habitsLaine = []; // objets de laine posés directement dans la scène (îlot, mercerie), retirés à chaque reconstruction
+const laineDe = (ligne) => (enLaine(ligne) && !AVEC_FLEUR ? atelier.laine : null);
 let apparitionVase = null; // { debut } : le vase arrive d'en haut et se pose quand on le choisit (mode composer)
 let etincelles = null; // gerbe de fin de ligne
 let scintilles = null; // variante légère : quelques étincelles sur la fleur qu'on vient de poser
@@ -185,14 +190,18 @@ function couleursPetalesSol() {
   return [new THREE.Color(r.couleurExterieur), new THREE.Color(r.couleurCoeur), new THREE.Color(r.couleurExterieur)];
 }
 
-function vider(objet) {
+// Libère un objet construit ; les géométries et matières partagées de la laine restent (elles servent à la suite).
+function liberer(objet) {
   objet.traverse((o) => {
-    if (o.geometry) o.geometry.dispose();
-    if (o.material) {
+    if (o.geometry && !o.geometry.userData.partage) o.geometry.dispose();
+    if (o.material && !o.material.userData.partage) {
       o.material.uniforms?.uMasque?.value.dispose();
       o.material.dispose();
     }
   });
+}
+function vider(objet) {
+  liberer(objet);
   scene.remove(objet);
 }
 
@@ -212,7 +221,7 @@ function poserVase() {
   vase.position.set(x, y, z);
   scene.add(vase);
   if (AVEC_BOUQUET) {
-    bouquet = construireBouquet(r, creerAleatoireLocal(r.graine * 17 + 3), DECOR, vase, elements);
+    bouquet = construireBouquet(r, creerAleatoireLocal(r.graine * 17 + 3), DECOR, vase, elements, undefined, laineDe(r.ligne));
     bouquet.position.set(x, y + vase.userData.hauteur, z);
     scene.add(bouquet);
   }
@@ -230,7 +239,40 @@ function poserVase() {
   U.uContact.value.set(x, y, z, vase.userData.rayonPied * 2.3);
 }
 
+// Ligne en laine : l'îlot devient l'îlot au crochet (dessus en rangs ronds, tranche en côtes, boudin au bord) et son
+// décor de la mercerie ; le vase reçoit sa housse tricotée. Les versions peintes restent dans la scène, cachées (le
+// bouquet et le cadrage se servent du vase ; l'ombre floue sous l'îlot reste). Refait après chaque reconstruction.
+function habillerLaine() {
+  const laine = laineDe(r.ligne);
+  if (!laine) return;
+  if (ilot && !ilot.userData.ilotLaine) {
+    for (const o of ilot.children) if (o !== ilot.userData.ombre) o.visible = false;
+    // Formes de Blender aux coordonnées du site : le dessus de l'îlot au crochet porte le vase à 0,03.
+    const dy = piedVase.y - 0.03;
+    for (const nom of ['ilot', 'mercerie']) {
+      const o = laine.espece(nom, null, nom === 'mercerie' ? r.vaseMotifCouleur : undefined);
+      o.position.y = dy;
+      scene.add(o);
+      habitsLaine.push(o);
+    }
+    ilot.userData.ilotLaine = true;
+  }
+  if (vase && !vase.userData.housseLaine) {
+    const h = laine.espece(r.vase, r.vaseCorps, r.vaseMotifCouleur);
+    if (h) {
+      for (const o of vase.children) o.visible = false;
+      const b = new THREE.Box3().setFromObject(h);
+      const s = vase.userData.hauteur / (b.max.y - b.min.y);
+      h.scale.setScalar(s);
+      h.position.y = -b.min.y * s;
+      vase.add(h);
+      vase.userData.housseLaine = h;
+    }
+  }
+}
+
 export function reconstruire() {
+  for (const o of habitsLaine.splice(0)) scene.remove(o);
   if (plante) vider(plante);
   if (vase) vider(vase);
   if (bouquet) vider(bouquet);
@@ -249,6 +291,7 @@ export function reconstruire() {
     scene.add(plante);
   } else {
     poserVase();
+    habillerLaine();
   }
   appliquerReglages();
   majBoutons();
@@ -261,6 +304,7 @@ export function reconstruireVase() {
   if (bouquet) vider(bouquet);
   bouquet = null;
   poserVase();
+  habillerLaine();
   appliquerReglages();
   majBoutons();
 }
@@ -925,7 +969,22 @@ function apercu(espece, hexCouleur, role, ligne = r.ligne) {
   let objet;
   let centre;
   let rayon;
-  if (role === 'vase') {
+  const laine = laineDe(ligne);
+  const enLaineIci = laine && (objet = laine.objetApercu(espece, role === 'vase' ? couleursVase(ligne, espece).vaseCorps : hexCouleur, role));
+  if (enLaineIci) {
+    // Ligne en laine : la forme de laine seule, sous la lumière de l'atelier.
+    sc.add(objet);
+    laine.eclairerApercu(sc, U.uLumDir.value);
+    objet.updateMatrixWorld(true);
+    const boite = new THREE.Box3().setFromObject(objet);
+    centre = boite.getCenter(new THREE.Vector3());
+    const t = boite.getSize(new THREE.Vector3());
+    rayon = Math.max(t.x, t.y, t.z) * (role === 'vedette' ? 0.6 : 0.56);
+  } else if (role !== 'vase' && !ESPECES[espece]) {
+    // Espèce sans modèle peint (la laine n'a pas pu être chargée) : pas d'image plutôt qu'une erreur.
+    cacheApercus.set(cle, '');
+    return '';
+  } else if (role === 'vase') {
     Object.assign(rr, { vase: espece, vaseMotif: SILHOUETTES[espece].motif }, couleursVase(ligne, espece));
     objet = construireVase(rr, creerAleatoireLocal(5));
     reglerObjets(rr, objet);
@@ -978,13 +1037,7 @@ function apercu(espece, hexCouleur, role, ligne = r.ligne) {
   g.putImageData(img, 0, 0);
   const url = toile.toDataURL('image/png');
   rt.dispose();
-  sc.traverse((o) => {
-    if (o.geometry) o.geometry.dispose();
-    if (o.material) {
-      o.material.uniforms?.uMasque?.value.dispose();
-      o.material.dispose();
-    }
-  });
+  liberer(sc);
   cacheApercus.set(cle, url);
   return url;
 }
@@ -1002,10 +1055,22 @@ function apercuBouquet(ligne, nomVase, els = [], L = 200, H = 320, ancre = null)
   const sc = new THREE.Scene();
   const v = construireVase(rr, creerAleatoireLocal(r.graine * 31 + 5));
   sc.add(v);
-  const b = construireBouquet(rr, creerAleatoireLocal(r.graine * 17 + 3), DECOR, v, els);
+  const laine = laineDe(ligne);
+  const b = construireBouquet(rr, creerAleatoireLocal(r.graine * 17 + 3), DECOR, v, els, undefined, laine);
   b.position.set(0, v.userData.hauteur, 0);
   sc.add(b);
   reglerObjets(rr, v, b.userData.materiauxPetales);
+  if (laine) {
+    // Ligne en laine : la housse sur le vase, la lumière de l'atelier.
+    const h = laine.espece(nomVase, rr.vaseCorps, rr.vaseMotifCouleur);
+    for (const o of v.children) o.visible = false;
+    const bh = new THREE.Box3().setFromObject(h);
+    const s = v.userData.hauteur / (bh.max.y - bh.min.y);
+    h.scale.setScalar(s);
+    h.position.y = -bh.min.y * s;
+    v.add(h);
+    laine.eclairerApercu(sc, U.uLumDir.value);
+  }
   sc.updateMatrixWorld(true);
   const boite = new THREE.Box3().setFromObject(sc);
   const centre = boite.getCenter(new THREE.Vector3());
@@ -1056,13 +1121,7 @@ function apercuBouquet(ligne, nomVase, els = [], L = 200, H = 320, ancre = null)
   g.putImageData(img, 0, bas);
   const url = toile.toDataURL('image/png');
   rt.dispose();
-  sc.traverse((o) => {
-    if (o.geometry) o.geometry.dispose();
-    if (o.material) {
-      o.material.uniforms?.uMasque?.value.dispose();
-      o.material.dispose();
-    }
-  });
+  liberer(sc);
   cacheBouquets.set(cle, url);
   return url;
 }
@@ -1174,6 +1233,10 @@ const api = {
     controles.enabled = false;
   },
   etinceler: (els) => !MOUVEMENT_REDUIT && scintiller(els),
+  // La laine chargée (ou abandonnée) : l'application l'attend avant d'afficher une ligne en laine.
+  attendreLaine: () => Promise.race([laineChargee, new Promise((ok) => setTimeout(ok, 10000))]),
+  // Vue en grand (établi léger, vue seule du carnet) : les fleurs rondes de la laine passent en version lissée.
+  vueRapprochee: (oui) => { if (laineDe(r.ligne)) atelier.laine.lisser(bouquet, oui); },
 };
 
 if (MODE_APP) import('./app.js').then((m) => m.demarrerApp(api));
@@ -1182,8 +1245,31 @@ if (DEBUG) {
   import('./debug.js').then((m) => m.ouvrirPanneau(r, { reconstruire, appliquerReglages, reconstruireVase, choisirVase, allerA, fleur: FLEUR }));
 }
 
+// Ateliers : charge la laine (formes, textures, lumière) dès le démarrage ; si la scène montre déjà la ligne II, elle
+// est refaite en laine. En cas d'échec, la ligne II reste peinte (les espèces sans modèle peint sont remplacées par une
+// espèce de même silhouette, js/bouquet.js).
+let laineChargee = Promise.resolve(null);
+if (AVEC_LAINE && !AVEC_FLEUR) {
+  laineChargee = import('./laine.js')
+    .then((m) => m.chargerLaine(renderer))
+    .then((l) => {
+      atelier.laine = l;
+      l.eclairer(scene, U.uLumDir.value);
+      for (const cle of [...cacheApercus.keys()]) if (cle.startsWith('II|')) cacheApercus.delete(cle);
+      for (const cle of [...cacheBouquets.keys()]) if (cle.startsWith('["II"')) cacheBouquets.delete(cle);
+      if (r.ligne === 'II') reconstruire();
+      window.__laine = l; // pour les essais (captures)
+      return l;
+    })
+    .catch((e) => {
+      console.warn('ateliers : la laine n’a pas pu être chargée', e);
+      return null;
+    });
+}
+
 // Pour les captures et l'exploration à la main.
 window.__scene = { r, reconstruire, reconstruireVase, choisirVase, appliquerReglages, renderer, camera, controles, scene, choisirOption, celebrer, recommencer, jour: () => jourCourant,
+  bouquet: () => bouquet,
   // Part de la hauteur de l'écran occupée par le vase et son bouquet (pose finale), pour comparer les mises en page.
   hauteurBouquet: () => {
     const b = boiteComposition(cadrage.zoom);

@@ -126,9 +126,19 @@ function tete(espece, R, n, hex, r, rng, decor) {
   return construireTeteHellebore(copie, rng, { petale: hex || couleursEspece(r.ligne, 'hellebore').petale }, Re);
 }
 
+// Espèces qui n'existent qu'en laine (js/ateliers.js) : si la laine n'a pas pu être chargée, une espèce peinte de même
+// silhouette les remplace, pour que le bouquet ne soit jamais cassé.
+const SUBSTITUT = { nerine: 'anemone', allium_schubertii: 'echinops', kangourou: 'eremurus', nepenthes: 'fuchsia' };
+
 // Construit un élément : renvoie { groupe, triangles, materiauxPetales, pivot, plante }. Le groupe est centré sur le
 // col, sans transformation propre : la disposition le déplace sans jamais le redimensionner.
+// Ligne en laine (ctx.atelier, js/laine.js) : l'atelier construit l'élément avec la même structure.
 function construireElement(el, ctx) {
+  if (ctx.atelier) {
+    const e = ctx.atelier.construireElement(el, ctx, ctx.aides);
+    if (e) return e;
+  }
+  if (SUBSTITUT[el.espece]) el = { ...el, espece: SUBSTITUT[el.espece] };
   const { r, decor, graine, matTige, matFeuille } = ctx;
   const groupe = new THREE.Group();
   const materiauxPetales = [];
@@ -154,6 +164,10 @@ function construireElement(el, ctx) {
     // Tige : du fond du col jusqu'à l'attache sous la tête, en S, avec des nœuds ; elle est recalculée quand la tête
     // se déplace pour ne pas chevaucher sa voisine (voir `majVedette`). Des feuilles s'attachent le long de la tige.
     const Re = v.R * (ECHELLE_TETE[el.espece] ?? 1);
+    // Repères pour les ateliers (?ateliers=1) : quelle tête et de quelle taille, pour la remplacer par sa version laine.
+    t.userData.especeTete = el.espece;
+    t.userData.rayonTete = Re;
+    t.userData.couleurTete = el.couleur;
     const base = {
       centre,
       axe,
@@ -236,7 +250,7 @@ function majVedette(p, off) {
   v.tete.position.copy(v.base.centre).add(off);
   const courbe = courbeTige(v.base, off);
   v.tige.geometry.dispose();
-  v.tige.geometry = tubeEffile(courbe, 0.021, 0.012, 22, 6, 3);
+  v.tige.geometry = v.refaireTige ? v.refaireTige(courbe) : tubeEffile(courbe, 0.021, 0.012, 22, 6, 3);
   for (const f of v.feuilles) {
     f.mesh.position.copy(courbe.getPointAt(f.u));
     f.mesh.quaternion.copy(versDirection(f.dir));
@@ -279,12 +293,15 @@ function separer(items) {
   }
 }
 
-export function construireBouquet(r, rng, decor, vase, elements = [], max = NB_ELEMENTS) {
+// atelier (js/laine.js, ligne en laine) : les éléments sont construits en laine, avec la composition de la laine, un
+// collier de feuilles au col et, si la ligne a au moins deux grappes de têtes aériennes, deux cœurs de fleurettes.
+export function construireBouquet(r, rng, decor, vase, elements = [], max = NB_ELEMENTS, atelier = null) {
   const bouquet = new THREE.Group();
   const matTige = materiauPeint('#4E6E36', decor.tige, 0, true);
   const matFeuille = materiauPeint(decor.feuilleSombre, decor.feuille, 1, true);
   const graine = Math.floor(rng() * 1e9);
-  const ctx = { r, decor, graine, matTige, matFeuille };
+  const aides = { VEDETTES, PLANTES, courbeTige, versDirection, tubeEffile, creerAleatoire };
+  const ctx = { r, decor, graine, matTige, matFeuille, atelier, aides };
   const rayonCol = vase.userData.rayonCol;
 
   // Masse d'ombre douce : grandit avec le nombre d'éléments.
@@ -338,8 +355,9 @@ export function construireBouquet(r, rng, decor, vase, elements = [], max = NB_E
     bouquet.add(e.groupe);
     donnees.materiauxPetales.push(...e.materiauxPetales);
     donnees.triangles += e.triangles;
-    const p = { el, groupe: e.groupe, pivot: e.pivot, plante: e.plante, vedette: e.vedette || null, courant: { dx: 0, dy: 0, dz: 0, k: 1 }, cible: null, arrivee: null };
+    const p = { el, groupe: e.groupe, pivot: e.pivot, plante: e.plante, vedette: e.vedette || null, contenu: e.contenu || null, courant: { dx: 0, dy: 0, dz: 0, k: 1 }, cible: null, arrivee: null };
     presents.push(p);
+    if (atelier) laineAjout(anime);
     donnees.nombre = presents.length;
     donnees.rayonCibleMasse = 0.16 + 0.46 * Math.min(1, presents.length / max);
     // Les cibles changent pour tout le monde ; le nouvel élément démarre directement sur sa cible.
@@ -421,6 +439,35 @@ export function construireBouquet(r, rng, decor, vase, elements = [], max = NB_E
     }
   };
 
+  // ---------- Laine : collier, cœurs, pièces qui se traversent, fusion ----------
+  let collier = null;
+  let coeurs = null;
+  let construction = true; // premier remplissage (sans animation) : dégagement et fusion à la fin
+  function laineAjout(anime) {
+    if (!collier) {
+      collier = atelier.collier(graine, aides);
+      bouquet.add(collier);
+      donnees.triangles += atelier.compter(collier);
+    }
+    const aer = new Set(presents.filter((p) => p.vedette && atelier.aerienne(p.el.espece)).map((p) => Math.floor(p.el.index / 3)));
+    if (aer.size >= 2 && !coeurs) {
+      coeurs = atelier.coeurs(graine, aides);
+      bouquet.add(coeurs);
+      donnees.triangles += atelier.compter(coeurs);
+    }
+    // Élément ajouté plus tard (essai, pose animée) : ses petites pièces qui entreraient dans une tête sont retirées.
+    if (!construction) donnees.poseFinale(() => atelier.degager(bouquet));
+    void anime;
+  }
+
   for (const el of elements) donnees.ajouter(el, false);
+  construction = false;
+  if (atelier && presents.length) {
+    // Tout est à sa place : on retire les petites pièces qui entrent dans une tête, puis on fusionne par matière les
+    // pièces fixes de chaque élément « plante » (un appel de dessin par matière).
+    donnees.poseFinale(() => atelier.degager(bouquet));
+    for (const p of presents) if (p.contenu) atelier.fusionner(p.contenu);
+    if (coeurs) atelier.fusionner(coeurs);
+  }
   return bouquet;
 }

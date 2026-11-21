@@ -7,18 +7,15 @@
 import { JOURS as PLAN, OPTIONS_PAR_DEFAUT, NOMS_COULEURS, ROLES } from './days.js';
 import { FLEURS, VASES_NOMS } from './flowers.js';
 import { PALETTES } from './palettes.js';
+import { estConstruite } from './ateliers.js';
 
 export const DERNIER_JOUR = 6;
 const PREMIER_JOUR = { I: 1, II: 7, III: 13, IV: 19 };
 
-// Espèces dont le générateur existe déjà. Un jour dont une option n'est pas construite retombe sur les options
-// génériques de secours (filet de sécurité de js/days.js : un tiroir n'est jamais cassé ni vide).
-export const CONSTRUITES = new Set([
-  'dahlia', 'scabieuse', 'echinops', 'gomphrena', 'anemone', 'hellebore',
-  'branche', 'eremurus', 'orchidee',
-  'fritillaire', 'fuchsia', 'amarante',
-  'jarre', 'potiche', 'rond',
-]);
+// Espèces dont le générateur existe déjà, selon le style de la ligne (js/ateliers.js : en laine, la ligne II a aussi
+// la nérine, l'allium, la patte de kangourou et le népenthès). Un jour dont une option n'est pas construite retombe sur
+// les options génériques de secours (filet de sécurité de js/days.js : un tiroir n'est jamais cassé ni vide).
+export { PEINTES as CONSTRUITES } from './ateliers.js';
 
 // Indices (dans PLANTES de bouquet.js) du remplissage ajouté automatiquement à chaque jour.
 const REMPLISSAGE = { 2: [9, 4], 3: [2, 8, 10], 4: [5, 7, 12], 5: [3, 6], 6: [11] };
@@ -33,7 +30,7 @@ export function jourGlobal(ligne, jour) {
 export function optionsDuJour(ligne, jour) {
   const role = ROLE_DU_JOUR[jour];
   const prevu = PLAN[jourGlobal(ligne, jour)];
-  const jouable = prevu.options.every((o) => CONSTRUITES.has(o.espece));
+  const jouable = prevu.options.every((o) => estConstruite(o.espece, ligne));
   const liste = jouable ? prevu.options : OPTIONS_PAR_DEFAUT[ligne][role];
   return liste.map((o) => ({
     espece: o.espece,

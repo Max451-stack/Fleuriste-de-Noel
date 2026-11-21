@@ -1081,6 +1081,7 @@ export function creerEtabli(app) {
     if (!carnet || vueSeule || !visible) return;
     vueSeule = true;
     racine.classList.add('vue-seule');
+    api.vueRapprochee?.(true); // laine : fleurs rondes lissées pour cette vue seulement
     el('carnet-seul').hidden = false;
     el('carnet-seul-titre').textContent = `Semaine ${numero(ligne)} · ${app.NOMS_LIGNES[ligne]}`;
     masquerToast();
@@ -1093,6 +1094,7 @@ export function creerEtabli(app) {
     if (!vueSeule) return;
     vueSeule = false;
     racine.classList.remove('vue-seule');
+    api.vueRapprochee?.(false);
     el('carnet-seul').hidden = true;
     cadrer(true);
     if (focus) el('carnet-agrandir').focus({ preventScroll: true });
@@ -1120,6 +1122,7 @@ export function creerEtabli(app) {
     masquerPose();
     vueSeule = true;
     racine.classList.add('seul');
+    api.vueRapprochee?.(true); // laine : fleurs rondes lissées pour cette vue seulement
     el('leger-seul-retour').hidden = false;
     el('leger-seul-maison').hidden = false;
     majLeger();
@@ -1130,6 +1133,7 @@ export function creerEtabli(app) {
     if (!vueSeule) return;
     vueSeule = false;
     racine.classList.remove('seul');
+    api.vueRapprochee?.(false);
     el('leger-seul-retour').hidden = true;
     el('leger-seul-maison').hidden = true;
     majLeger();
@@ -1181,6 +1185,7 @@ export function creerEtabli(app) {
       visible = true;
       feuille = null;
       confirmer = false;
+      if (vueSeule) api.vueRapprochee?.(false);
       vueSeule = false;
       racine.classList.remove('vue-seule');
       el('carnet-seul').hidden = true;
@@ -1202,6 +1207,7 @@ export function creerEtabli(app) {
       }
       visible = false;
       feuille = null;
+      if (vueSeule) api.vueRapprochee?.(false);
       vueSeule = false;
       racine.classList.remove('vue-seule');
       el('carnet-seul').hidden = true;
