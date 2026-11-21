@@ -1244,41 +1244,170 @@ function sapin(x, z, h, { neigeux, emissifs, halos }, ampoules = 0, rng = Math.r
   }
 }
 
-function abords({ solides, neigeux, emissifs, verres, chauds, halos, rng }) {
-  // Sapins : un grand à droite, un petit derrière, un tout petit à gauche devant.
-  sapin(1.16, 0.42, 1.05, { neigeux, emissifs, halos }, 14, rng);
-  sapin(1.25, -0.42, 0.78, { neigeux, emissifs, halos }, 0, rng);
-  sapin(-1.33, 0.86, 0.45, { neigeux, emissifs, halos }, 0, rng);
+// La petite serre à gauche : muret de brique, armature vert des volets, vitres à petits bois,
+// neige épaisse sur le haut du toit, étagères de pots éclairées par une lampe suspendue. Pignon face à la caméra.
+function serre({ solides, neigeux, emissifs, verres, chauds, halos, rng }) {
+  const sx = -1.24;
+  const sz = 0.08;
+  const sl = 0.36; // largeur (x)
+  const sp = 0.54; // profondeur (z)
+  const hm = 0.075; // muret
+  const sh = 0.36; // sablière
+  const pente = 0.62;
+  const hf = (Math.tan(pente) * sl) / 2;
+  const yF = sh + hf; // faîtage
+  const e = 0.024; // section de l'armature
+  const ARM = COUL.porte; // vert de la porte de la boutique : plus sombre que celui des volets, les petits bois se lisent mieux sur le vitrage allumé
+  const zAv = sz + sp / 2;
+  const zAr = sz - sp / 2;
+  const xG = sx - sl / 2;
+  const xD = sx + sl / 2;
+  const dl = 0.13; // largeur de la porte
+  const yBarre = 0.225; // traverse des vitres
 
-  // La petite serre à gauche, qui brille.
-  const sx = -1.2;
-  const sz = 0.12;
-  const sl = 0.42;
-  const sh = 0.4;
-  const sp = 0.62;
-  for (const dx of [-1, 1]) for (const dz of [-1, 1]) solides.push(poser(boite(0.022, sh, 0.022, COUL.porte), sx + dx * sl / 2, sh / 2, sz + dz * sp / 2));
-  solides.push(poser(boite(sl + 0.04, 0.03, sp + 0.04, COUL.porte), sx, sh, sz));
-  solides.push(poser(boite(sl + 0.06, 0.06, sp + 0.06, COUL.bois, 0.01), sx, 0.03, sz));
-  // Plantes devinées à l'intérieur.
-  for (let i = 0; i < 6; i++) solides.push(poser(sphere(0.05 + rng() * 0.03, [COUL.baie, COUL.sapinClair, '#E8B04B', COUL.sapin][i % 4], 8, 6), sx + rng.entre(-0.15, 0.15), 0.1 + rng() * 0.12, sz + rng.entre(-0.22, 0.22)));
-  emissifs.push(poser(boite(sl - 0.06, sh - 0.1, 0.01, COUL.lumiereChaude), sx, sh / 2, sz - sp / 2 + 0.04));
-  // Vitres (parois et toit en bâtière).
-  const vitre = (l, h, x, y, z, ry = 0, rz = 0) => verres.push(poser(preparer(new THREE.PlaneGeometry(l, h), '#FFB867'), x, y, z, 0, ry, rz));
-  vitre(sl, sh, sx, sh / 2, sz + sp / 2);
-  vitre(sp, sh, sx - sl / 2, sh / 2, sz, 0, Math.PI / 2);
-  vitre(sp, sh, sx + sl / 2, sh / 2, sz, 0, Math.PI / 2);
-  const pente = 0.55;
+  // Sol intérieur (pas de neige dans la serre) et muret de brique, interrompu par la porte.
+  solides.push(poser(boite(sl - 0.01, 0.014, sp - 0.01, COUL.terre), sx, 0.007, sz));
+  const muret = (l, p, x, z, graine) => neigeux.push(bosseler(poser(boite(l, hm, p, COUL.brique, 0.012), x, hm / 2, z), 0.004, graine));
+  muret(0.03, sp + 0.03, xG, sz, 1);
+  muret(0.03, sp + 0.03, xD, sz, 2);
+  muret(sl + 0.03, 0.03, sx, zAr, 3);
+  const lm = (sl - dl) / 2 + 0.015;
+  muret(lm, 0.03, xG - 0.015 + lm / 2, zAv, 4);
+  muret(lm, 0.03, xD + 0.015 - lm / 2, zAv, 5);
+
+  // Armature : montants d'angle, sablières, chevrons, faîtage.
+  for (const x of [xG, xD]) for (const z of [zAr, zAv]) solides.push(poser(boite(e, sh - hm, e, ARM), x, (hm + sh) / 2, z));
+  for (const x of [xG, xD]) neigeux.push(poser(boite(e * 1.3, e, sp + e * 1.6, ARM), x, sh, sz));
+  for (const z of [zAr, zAv]) solides.push(poser(boite(sl + e, e, e, ARM), sx, sh, z));
   const lt = sl / 2 / Math.cos(pente);
   for (const s of [-1, 1]) {
-    const g = poser(preparer(new THREE.PlaneGeometry(lt, sp + 0.04), '#FFB867'), 0, 0, 0, -Math.PI / 2, 0, 0);
-    poser(g, sx + s * sl / 4, sh + Math.tan(pente) * sl / 4, sz, 0, 0, -s * pente);
-    verres.push(g);
-    solides.push(poser(capsule(0.018, sp, COUL.neige), sx + s * sl * 0.18, sh + Math.tan(pente) * sl * 0.3 + 0.02, sz, Math.PI / 2, 0, 0));
+    for (let k = 0; k <= 3; k++) {
+      const z = zAr + (k / 3) * sp;
+      solides.push(poser(boite(lt + e * 0.6, e * 0.8, e * 0.8, ARM), sx + (s * sl) / 4, sh + hf / 2, z, 0, 0, -s * pente));
+    }
   }
-  solides.push(poser(boite(0.02, 0.02, sp + 0.04, COUL.porte), sx, sh + Math.tan(pente) * sl / 2, sz));
-  solides.push(poser(capsule(0.03, sp, COUL.neige), sx, sh + Math.tan(pente) * sl / 2 + 0.03, sz, Math.PI / 2, 0, 0));
-  chauds.push({ p: new THREE.Vector3(sx, 0.25, sz + 0.25), r: 0.65, couleur: COUL.lumiereChaude, force: 0.8 });
-  halos.push({ p: new THREE.Vector3(sx, 0.22, sz + sp / 2 + 0.02), taille: 0.6, couleur: COUL.lumiereChaude, force: 0.3 });
+  solides.push(poser(boite(e, e, sp + e * 2.2, ARM), sx, yF, sz));
+  // Épis de faîtage en laiton aux deux bouts.
+  for (const z of [zAr - e, zAv + e]) {
+    solides.push(poser(sphere(0.013, COUL.laiton, 8, 6), sx, yF + 0.02, z));
+    solides.push(poser(cylindre(0.004, 0.006, 0.02, COUL.laiton, 6), sx, yF + 0.008, z));
+  }
+
+  // Petits bois. Façade : porte au milieu (montants, traverse, poignée), un poinçon dans le pignon.
+  for (const s of [-1, 1]) solides.push(poser(boite(e * 0.8, sh, e * 0.8, ARM), sx + (s * dl) / 2, sh / 2, zAv));
+  solides.push(poser(boite(dl, e * 0.7, e * 0.7, ARM), sx, 0.2, zAv + 0.002));
+  solides.push(poser(boite(dl + e, e * 0.8, e, ARM), sx, 0.012, zAv)); // seuil
+  for (const s of [-1, 1]) solides.push(poser(boite((sl - dl) / 2, e * 0.7, e * 0.7, ARM), sx + s * (dl / 2 + (sl - dl) / 4), yBarre, zAv + 0.002));
+  solides.push(poser(sphere(0.009, COUL.laiton, 8, 6), sx + dl / 2 - 0.022, 0.18, zAv + 0.016));
+  for (const z of [zAr, zAv]) solides.push(poser(boite(e * 0.7, hf, e * 0.7, ARM), sx, sh + hf / 2, z));
+  // Côtés : trois carreaux sur la longueur, une traverse.
+  for (const x of [xG, xD]) {
+    for (const k of [1, 2]) solides.push(poser(boite(e * 0.7, sh - hm, e * 0.7, ARM), x, (hm + sh) / 2, zAr + (k / 3) * sp));
+    solides.push(poser(boite(e * 0.7, e * 0.7, sp, ARM), x, yBarre, sz));
+  }
+
+  // Vitres : quatre parois, deux pignons, deux pans de toit (orientations vérifiées : les côtés tournent autour de y).
+  const teinte = '#FFB867';
+  const vitre = (l, h, x, y, z, ry = 0) => verres.push(poser(preparer(new THREE.PlaneGeometry(l, h), teinte), x, y, z, 0, ry, 0));
+  vitre(sl, sh - 0.015, sx, (sh + 0.015) / 2, zAv);
+  vitre(sl, sh - hm, sx, (sh + hm) / 2, zAr);
+  vitre(sp, sh - hm, xG, (sh + hm) / 2, sz, Math.PI / 2);
+  vitre(sp, sh - hm, xD, (sh + hm) / 2, sz, Math.PI / 2);
+  const triangle = new THREE.Shape([new THREE.Vector2(-sl / 2, 0), new THREE.Vector2(sl / 2, 0), new THREE.Vector2(0, hf)]);
+  for (const z of [zAr, zAv]) verres.push(poser(preparer(new THREE.ShapeGeometry(triangle), teinte), sx, sh, z));
+  for (const s of [-1, 1]) {
+    const g = poser(preparer(new THREE.PlaneGeometry(lt, sp), teinte), 0, 0, 0, -Math.PI / 2, 0, 0);
+    verres.push(poser(g, sx + (s * sl) / 4, sh + hf / 2, sz, 0, 0, -s * pente));
+  }
+
+  // Neige : une couche épaisse sur le haut de chaque pan (le bas reste vitré et laisse passer la lumière),
+  // un boudin sur le faîtage qui les relie, des congères au pied du muret.
+  for (const s of [-1, 1]) {
+    const u = 0.68; // milieu de la couche, depuis la sablière (0) vers le faîtage (1)
+    const lc = lt * 0.62;
+    const ep = 0.036;
+    const nx = s * Math.sin(pente);
+    const ny = Math.cos(pente);
+    const cx = sx + s * (sl / 2) * (1 - u) + nx * (ep / 2 + e * 0.4);
+    const cy = sh + hf * u + ny * (ep / 2 + e * 0.4);
+    solides.push(bosseler(poser(boite(lc, ep, sp + 0.04, COUL.neige, 0.016), cx, cy, sz, 0, 0, -s * pente), 0.008, s * 7 + 3));
+  }
+  solides.push(bosseler(poser(capsule(0.032, sp + 0.01, COUL.neige), sx, yF + 0.026, sz, Math.PI / 2, 0, 0, 1, 1, 0.8), 0.006, 11));
+  for (const [x, z, l, h, p] of [[xG - 0.02, sz, 0.05, 0.03, 0.2], [xG + 0.06, zAv + 0.03, 0.08, 0.025, 0.035], [xD - 0.05, zAv + 0.03, 0.06, 0.02, 0.03]]) {
+    solides.push(bosseler(poser(sphere(1, COUL.neige, 10, 6), x, -0.004, z, 0, 0, 0, l, h, p), 0.006, x * 7 + z));
+  }
+
+  // Intérieur : deux étagères le long des côtés, des pots en terre cuite, un petit agrume au fond.
+  const ye = 0.15;
+  for (const s of [-1, 1]) {
+    const xe = sx + s * (sl / 2 - 0.055);
+    solides.push(poser(boite(0.085, 0.012, sp - 0.06, COUL.bois), xe, ye, sz));
+    for (const z of [zAr + 0.09, zAv - 0.09]) solides.push(poser(boite(0.01, ye, 0.01, COUL.bois), xe, ye / 2, z));
+    for (let k = 0; k < 3; k++) {
+      const z = zAr + 0.1 + k * ((sp - 0.2) / 2) + rng.entre(-0.012, 0.012);
+      const x = xe + rng.entre(-0.01, 0.01);
+      solides.push(poser(cylindre(0.021, 0.016, 0.034, COUL.brique, 8), x, ye + 0.023, z));
+      const type = (k + (s > 0 ? 1 : 0)) % 3;
+      if (type === 0) {
+        solides.push(bosseler(poser(cone(0.022, 0.065, COUL.sapinClair, 7), x, ye + 0.07, z), 0.003, k + s));
+      } else if (type === 1) {
+        for (let f = 0; f < 5; f++) {
+          const a = (f / 5) * Math.PI * 2 + s;
+          solides.push(poser(sphere(0.013, COUL.baie, 6, 4), x + Math.cos(a) * 0.012, ye + 0.05, z + Math.sin(a) * 0.012, 0, 0, 0, 1, 0.55, 1));
+        }
+        solides.push(poser(sphere(0.006, '#E8B04B', 6, 4), x, ye + 0.056, z));
+      } else {
+        solides.push(bosseler(poser(sphere(0.025, COUL.sapin, 8, 6), x, ye + 0.055, z, 0, 0, 0, 1, 0.85, 1), 0.004, k * 3 + s));
+        for (let f = 0; f < 3; f++) solides.push(poser(sphere(0.008, COUL.creme, 6, 4), x + Math.cos(f * 2.1) * 0.017, ye + 0.068, z + Math.sin(f * 2.1) * 0.017));
+      }
+    }
+  }
+  const xa = sx;
+  const za = zAr + 0.1;
+  solides.push(poser(cylindre(0.034, 0.026, 0.05, COUL.brique, 9), xa, 0.039, za));
+  solides.push(poser(cylindre(0.005, 0.006, 0.09, COUL.bois, 5), xa, 0.1, za));
+  solides.push(bosseler(poser(sphere(0.06, COUL.sapin, 10, 8), xa, 0.18, za, 0, 0, 0, 1, 0.9, 1), 0.008, 21));
+  for (let f = 0; f < 6; f++) {
+    const a = f * 1.9 + 0.4;
+    solides.push(poser(sphere(0.011, '#E8B04B', 6, 4), xa + Math.cos(a) * 0.05, 0.16 + (f % 3) * 0.025, za + Math.abs(Math.sin(a)) * 0.05));
+  }
+
+  // Lumière : fond chaud en dégradé (plus vif en bas, près des pots) et lampe suspendue au faîtage.
+  const fond = new THREE.PlaneGeometry(sl - 0.04, sh - hm, 1, 4);
+  {
+    const pos = fond.attributes.position;
+    const c0 = col(COUL.lumiereChaude);
+    const a = new Float32Array(pos.count * 3);
+    for (let i = 0; i < pos.count; i++) {
+      const t = (pos.getY(i) + (sh - hm) / 2) / (sh - hm);
+      const f = 1.15 - 0.6 * t;
+      a.set([c0.r * f, c0.g * f, c0.b * f], i * 3);
+    }
+    fond.setAttribute('color', new THREE.BufferAttribute(a, 3));
+  }
+  emissifs.push(poser(preparer(fond), sx, (sh + hm) / 2, zAr + 0.02));
+  const yl = yF - 0.1;
+  solides.push(poser(boite(0.003, yF - yl - 0.02, 0.003, '#2A2A2A'), sx, (yF + yl) / 2 + 0.01, sz + 0.04));
+  solides.push(poser(cone(0.022, 0.018, ARM, 8), sx, yl + 0.016, sz + 0.04));
+  emissifs.push(poser(sphere(0.014, COUL.lumiere, 8, 6), sx, yl, sz + 0.04));
+  chauds.push({ p: new THREE.Vector3(sx, yl, sz + 0.06), r: 0.62, couleur: COUL.lumiereChaude, force: 0.85 });
+  halos.push({ p: new THREE.Vector3(sx, yl, sz + 0.06), taille: 0.32, couleur: COUL.lumiere, force: 0.5 });
+  halos.push({ p: new THREE.Vector3(sx, 0.2, zAv + 0.03), taille: 0.55, couleur: COUL.lumiereChaude, force: 0.3 });
+
+  // Deux pierres de passage devant la porte.
+  for (let i = 0; i < 2; i++) {
+    solides.push(poser(boite(0.1, 0.022, 0.07, COUL.pierre, 0.01), sx + (i ? 0.025 : -0.01), 0.0, zAv + 0.12 + i * 0.11, 0, rng() * 0.5, 0));
+  }
+}
+
+function abords({ solides, neigeux, emissifs, verres, chauds, halos, rng }) {
+  // Sapins : un grand à droite, un petit derrière, un plus petit derrière la serre (devant, il la cachait).
+  sapin(1.16, 0.42, 1.05, { neigeux, emissifs, halos }, 14, rng);
+  sapin(1.25, -0.42, 0.78, { neigeux, emissifs, halos }, 0, rng);
+  sapin(-1.36, -0.42, 0.62, { neigeux, emissifs, halos }, 0, rng);
+
+  // La petite serre à gauche, qui brille.
+  serre({ solides, neigeux, emissifs, verres, chauds, halos, rng });
 
   // Banc enneigé devant à droite, lanterne posée dans la neige à gauche du chemin.
   const bx = 0.95;
