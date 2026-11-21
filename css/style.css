@@ -780,3 +780,142 @@ body.app .titre, body.app .actions { display: none; }
 .etabli.calme .carnet-bois, .etabli.calme .carnet-feuillet, .etabli.calme.vue-seule .carnet-bois, .etabli.calme.vue-seule .carnet-feuillet { transition: none; }
 .etabli.calme .carnet-seul-retour, .etabli.calme .carnet-seul-titre { animation: none; }
 @media (prefers-reduced-motion: reduce) { .carnet-bois, .carnet-feuillet { transition: none !important; } .carnet-seul-retour, .carnet-seul-titre { animation: none; } }
+
+/* ---------- Établi léger « le bouquet d'abord » (écran du jour par défaut ; ?leger=0 pour l'établi actuel ; maquette « Version légère » du 21 novembre) ----------
+   Au repos la scène occupe tout l'écran : en haut Retour, la pastille de la semaine et « … » ; en bas, seulement le bouton
+   du jour tant que sa fleur n'est pas choisie. Mêmes couleurs, même police, mêmes étiquettes kraft que l'établi. */
+.etabli:not(.leger) .leger-ui { display: none !important; }
+.etabli.leger .etabli-entete, .etabli.leger .etabli-scene, .etabli.leger .etabli-table, .etabli.leger .etabli-barre { display: none; }
+.etabli.leger { --leger-creme: #FBF4E6; --leger-voile: rgba(251, 244, 230, 0.78); --leger-brun: #6B4A2E; --leger-vert: #3F5E4A; }
+.leger-haut {
+  position: absolute; left: 0; right: 0; top: 0; z-index: 8; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: calc(14px + env(safe-area-inset-top)) 12px 0; pointer-events: none; transition: opacity 0.4s ease;
+}
+.leger-rond {
+  flex: none; width: 44px; height: 44px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 22px; cursor: pointer;
+  background: var(--leger-voile); color: var(--encre-forte); box-shadow: 0 2px 8px rgba(58, 36, 22, 0.12); pointer-events: auto;
+  transition: background 0.2s, box-shadow 0.2s;
+}
+.leger-rond:active, .leger-pastille:active { scale: 0.95; }
+.leger-rond[aria-expanded="true"] { background: var(--leger-creme); }
+.leger-pastille {
+  display: flex; flex-direction: column; align-items: center; gap: 5px; min-width: 0; min-height: 44px; padding: 6px 16px 8px; border: 0; border-radius: 22px;
+  background: var(--leger-voile); color: var(--encre-forte); box-shadow: 0 2px 8px rgba(58, 36, 22, 0.12); cursor: pointer; pointer-events: auto;
+}
+.leger-pastille-titre { display: flex; align-items: center; gap: 4px; font-size: 16px; font-weight: 700; line-height: 1; white-space: nowrap; }
+.leger-chevron { transition: rotate 0.25s ease; }
+.leger-points { display: flex; align-items: center; gap: 6px; height: 10px; }
+.leger-points i { width: 8px; height: 8px; box-sizing: border-box; border-radius: 50%; border: 1.5px solid var(--leger-brun); }
+.leger-points i.pose { background: var(--leger-brun); }
+.leger-points i.a-choisir { border-style: dashed; }
+.leger-points i.jour { width: 10px; height: 10px; border: 2.5px solid var(--or); background: var(--leger-creme); }
+.leger-points i.jour.pose { background: var(--leger-brun); }
+.leger-sous-titre { display: none; font-size: 12px; color: var(--leger-brun); white-space: nowrap; }
+/* La semaine dépliée : panneau crème par le haut (petite vitrine, 6 étiquettes en ligne), scène assombrie derrière. */
+.leger-voile { position: absolute; inset: 0; z-index: 6; background: rgba(40, 24, 12, 0.28); pointer-events: auto; animation: leger-fondu 0.25s ease-out; }
+.leger-voile.menu { background: rgba(40, 24, 12, 0.12); }
+@keyframes leger-fondu { from { opacity: 0; } to { opacity: 1; } }
+.leger-panneau {
+  position: absolute; left: 0; right: 0; top: 0; z-index: 7; display: flex; flex-direction: column; gap: 10px; box-sizing: border-box;
+  padding: calc(76px + env(safe-area-inset-top)) 12px 10px; border-radius: 0 0 24px 24px; background: var(--leger-creme);
+  box-shadow: 0 10px 30px rgba(40, 24, 12, 0.25); pointer-events: auto; touch-action: none; animation: leger-descend 0.28s cubic-bezier(0.2, 0.8, 0.3, 1);
+  transition: translate 0.22s ease;
+}
+.leger-panneau.glisse { transition: none; }
+@keyframes leger-descend { from { translate: 0 -40px; opacity: 0; } to { translate: 0 0; opacity: 1; } }
+.leger-poignee { order: 9; align-self: center; flex: none; width: 44px; height: 5px; border-radius: 3px; background: #D9C3A0; }
+.etabli.leger .leger-panneau .etabli-vitrine { margin: 0; }
+.etabli.leger .etabli-fil { position: relative; }
+.etabli.leger .etabli-ficelle { display: none; }
+.etabli.leger .etabli-etiquettes { gap: 5px; padding-top: 0; }
+.etabli.leger .etiquette {
+  min-height: 70px; padding: 13px 2px 6px; gap: 3px; translate: none; animation: none; box-shadow: 0 2px 0 rgba(0, 0, 0, 0.14);
+}
+.etabli.leger .etiquette::before { top: 4px; width: 6px; height: 6px; margin-left: -3px; background: #A88458; }
+.etabli.leger .etiquette-num { font-size: 0.95rem; }
+.etabli.leger .etiquette-point { width: 12px; height: 12px; font-size: 8px; }
+.etabli.leger .etiquette-texte { font-size: min(var(--taille-nom, 0.62rem), 0.62rem); }
+.etabli.leger.semaine-ouverte .leger-rond { background: transparent; box-shadow: none; }
+.etabli.leger.semaine-ouverte .leger-pastille { background: transparent; box-shadow: none; gap: 2px; }
+.etabli.leger.semaine-ouverte .leger-points { display: none; }
+.etabli.leger.semaine-ouverte .leger-sous-titre { display: block; }
+.etabli.leger.semaine-ouverte .leger-chevron { rotate: 180deg; }
+/* Le menu « … ». */
+.leger-menu {
+  position: absolute; right: 12px; top: calc(66px + env(safe-area-inset-top)); z-index: 9; width: 250px; padding: 6px 0; display: flex; flex-direction: column;
+  border-radius: 16px; background: #FFFDF8; box-shadow: 0 12px 30px rgba(40, 24, 12, 0.28); pointer-events: auto; animation: leger-fondu 0.18s ease-out;
+}
+.leger-menu-item, .leger-menu-refaire > button {
+  display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 0 16px; border: 0; background: transparent; color: var(--encre-forte);
+  font-size: 15px; text-align: left; cursor: pointer;
+}
+.leger-menu-item:active, .leger-menu-refaire > button:active { background: rgba(110, 74, 46, 0.08); }
+.leger-menu-item[aria-disabled="true"], .leger-menu-refaire > button[aria-disabled="true"] { opacity: 0.38; cursor: default; }
+.leger-menu-trait { height: 1px; margin: 4px 16px; background: #EADBC0; }
+.leger-menu-refaire > button { width: 100%; color: #9C3A2E; }
+.leger-menu-refaire .question { display: flex; align-items: center; gap: 8px; padding: 6px 12px 6px 16px; font-size: 15px; font-weight: 600; color: #9C3A2E; }
+.leger-menu-refaire .question span { flex: 1 1 auto; }
+.leger-menu-refaire .question button { min-height: 40px; padding: 0 14px; border-radius: 12px; border: 1.5px solid #9C3A2E; background: #FFFDF8; color: #9C3A2E; font-size: 14px; font-weight: 700; cursor: pointer; }
+.leger-menu-refaire .question button.oui { background: #9C3A2E; color: #FFFDF8; }
+/* Le bouton du jour, flottant. */
+.leger-choisir {
+  position: absolute; left: 50%; bottom: calc(34px + env(safe-area-inset-bottom)); translate: -50% 0; z-index: 4; display: flex; align-items: center; gap: 12px;
+  height: 60px; max-width: calc(100vw - 32px); padding: 0 24px 0 18px; border: 0; border-radius: 30px; background: var(--leger-vert); color: #F6EEDF;
+  box-shadow: 0 8px 22px rgba(40, 60, 45, 0.35); cursor: pointer; pointer-events: auto; white-space: nowrap; transition: opacity 0.4s ease;
+  animation: leger-monte 0.35s cubic-bezier(0.2, 0.8, 0.3, 1);
+}
+.leger-choisir:active { scale: 0.97; }
+@keyframes leger-monte { from { translate: -50% 20px; opacity: 0; } to { translate: -50% 0; opacity: 1; } }
+.leger-etoile { color: var(--or); display: grid; }
+.leger-choisir-texte { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; text-align: left; min-width: 0; }
+.leger-choisir-jour { font-size: 12px; line-height: 1; opacity: 0.85; }
+.leger-choisir-action { font-size: 17px; font-weight: 700; line-height: 1; }
+/* La feuille du jour, compacte. */
+.etabli.leger .etabli-feuille { z-index: 5; gap: 10px; max-height: 64dvh; padding: 8px 16px max(18px, env(safe-area-inset-bottom)); transition: translate 0.22s ease; }
+@supports not (height: 1dvh) { .etabli.leger .etabli-feuille { max-height: 64vh; } }
+.etabli.leger .etabli-feuille.glisse { transition: none; }
+.etabli.leger .etabli-feuille.choix { touch-action: none; }
+.leger-feuille-tete { display: flex; flex-direction: column; gap: 8px; touch-action: none; }
+.leger-feuille-ligne { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.etabli.leger .etabli-feuille h2 { font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.leger-fermer {
+  flex: none; width: 36px; height: 36px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 18px; cursor: pointer;
+  background: rgba(110, 74, 46, 0.08); color: var(--encre-forte);
+}
+.etabli.leger .etabli-feuille .aide { display: none; }
+.etabli.leger .etabli-feuille .note-surprise, .etabli.leger .etabli-feuille .note-suite { margin: 0; font-size: 0.8rem; }
+.etabli.leger .etabli-feuille .cartes { gap: 8px; }
+.etabli.leger .etabli-feuille .carte { gap: 4px; padding: 8px 4px 9px; border-radius: 16px; }
+.etabli.leger .etabli-feuille .carte-apercu { width: 56px; height: 56px; }
+.etabli.leger .etabli-feuille .carte-nom { font-size: 13px; }
+.etabli.leger .etabli-feuille .carte-couleur { font-size: 11px; }
+.etabli.leger .etabli-feuille .rang .etabli-bouton { min-height: 50px; border-radius: 14px; }
+.etabli.leger .etabli-feuille .rang .principal { font-size: 16px; font-weight: 700; line-height: 1.15; padding: 4px 14px; }
+.etabli.leger .etabli-feuille .rang .principal[aria-disabled="true"] { opacity: 0.55; }
+/* Le moment : après la pose, l'interface s'efface 3 secondes ; puis la pastille « … a rejoint ton bouquet ». */
+.etabli.leger.moment .leger-haut, .etabli.leger.moment .leger-choisir, .etabli.leger.seul .leger-haut, .etabli.leger.seul .leger-choisir { opacity: 0; }
+.etabli.leger.moment .leger-haut > *, .etabli.leger.moment .leger-choisir, .etabli.leger.seul .leger-haut > *, .etabli.leger.seul .leger-choisir { pointer-events: none; }
+.leger-pose {
+  position: absolute; left: 50%; bottom: calc(40px + env(safe-area-inset-bottom)); translate: -50% 0; z-index: 4; display: flex; align-items: center; gap: 14px;
+  max-width: calc(100vw - 32px); padding: 10px 10px 10px 20px; box-sizing: border-box; border-radius: 28px; background: rgba(251, 244, 230, 0.9);
+  box-shadow: 0 6px 18px rgba(58, 36, 22, 0.18); color: var(--encre-forte); pointer-events: auto; animation: leger-monte 0.4s ease-out; transition: opacity 0.4s ease;
+}
+.leger-pose.part { opacity: 0; }
+.leger-pose-texte { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 0; border: 0; background: none; color: inherit; text-align: left; cursor: pointer; }
+.leger-pose-nom { font-size: 17px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.leger-pose-suite { font-size: 12px; color: var(--leger-brun); }
+.leger-pose > button.defaire {
+  flex: none; display: flex; align-items: center; gap: 6px; height: 40px; padding: 0 14px; border: 1.5px solid var(--leger-brun); border-radius: 20px;
+  background: transparent; color: var(--encre-forte); font-size: 14px; cursor: pointer;
+}
+.etabli.leger .etabli-toast { bottom: calc(108px + env(safe-area-inset-bottom)); }
+/* Voir le bouquet en grand : toute l'interface s'efface, un bouton rond pour revenir. */
+.leger-seul-retour { position: absolute; top: calc(14px + env(safe-area-inset-top)); left: 12px; z-index: 8; animation: leger-fondu 0.35s ease-out; }
+.etabli.leger.calme .leger-voile, .etabli.leger.calme .leger-panneau, .etabli.leger.calme .leger-menu, .etabli.leger.calme .leger-choisir,
+.etabli.leger.calme .leger-pose, .etabli.leger.calme .leger-seul-retour { animation: none; }
+.etabli.leger.calme .leger-haut, .etabli.leger.calme .leger-choisir, .etabli.leger.calme .leger-pose, .etabli.leger.calme .etabli-feuille,
+.etabli.leger.calme .leger-chevron, .etabli.leger.calme .leger-panneau { transition: none; }
+@media (prefers-reduced-motion: reduce) {
+  .leger-voile, .leger-panneau, .leger-menu, .leger-choisir, .leger-pose, .leger-seul-retour { animation: none; }
+  .leger-haut, .leger-choisir, .leger-pose, .etabli.leger .etabli-feuille, .leger-chevron, .leger-panneau { transition: none; }
+}

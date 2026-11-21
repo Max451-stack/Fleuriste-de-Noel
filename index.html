@@ -116,7 +116,8 @@
   </div>
 </section>
 
-<!-- L'établi des bouquets (?etabli=1, docs/etabli.md) : le vase de la semaine et ses 6 étiquettes. Rempli par js/etabli.js. -->
+<!-- L'établi des bouquets (écran du jour ; docs/etabli.md) : le vase de la semaine et ses 6 étiquettes. Léger par défaut,
+     établi actuel avec ?leger=0, carnet avec ?carnet=1. Rempli par js/etabli.js. -->
 <section id="etabli" class="etabli" hidden aria-label="L’établi des bouquets">
   <!-- Le carnet du fleuriste (?carnet=1, docs/carnet.md) : même logique, une page par semaine. Le bois et la page
        laissent un trou : la « photo » du vase, où se voit la scène 3D. -->
@@ -184,6 +185,32 @@
   </nav>
   <div id="etabli-toast" class="etabli-toast" role="status" hidden></div>
   <section id="etabli-feuille" class="etabli-feuille" hidden aria-labelledby="etabli-feuille-titre"></section>
+  <!-- Établi léger « le bouquet d'abord » (par défaut) : la scène sur tout l'écran ; en haut Retour, la pastille de la
+       semaine (elle déplie la petite vitrine et les étiquettes) et le menu « … » ; en bas, le bouton du jour.
+       Rempli par js/etabli.js, qui y déplace aussi la petite vitrine et les étiquettes. -->
+  <div id="leger-voile" class="leger-voile leger-ui" hidden></div>
+  <div id="leger-panneau" class="leger-panneau leger-ui" hidden>
+    <span class="leger-poignee" aria-hidden="true"></span>
+  </div>
+  <div class="leger-haut leger-ui">
+    <button id="leger-retour" class="leger-rond" type="button" aria-label="Retour à la maison"><svg class="icone" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5 L8 12 L15 19"/></svg></button>
+    <button id="leger-semaine" class="leger-pastille" type="button" aria-expanded="false" aria-controls="leger-panneau">
+      <span class="leger-pastille-titre"><span id="leger-semaine-nom"></span><svg class="icone leger-chevron" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 10 L12 15 L17 10"/></svg></span>
+      <span id="leger-points" class="leger-points" aria-hidden="true"></span>
+      <span id="leger-sous-titre" class="leger-sous-titre" aria-hidden="true"></span>
+    </button>
+    <button id="leger-plus" class="leger-rond" type="button" aria-label="Plus de gestes" aria-haspopup="menu" aria-expanded="false" aria-controls="leger-menu"><svg class="icone" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="12" r="1.6" fill="currentColor"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="19" cy="12" r="1.6" fill="currentColor"/></svg></button>
+  </div>
+  <div id="leger-menu" class="leger-menu leger-ui" role="menu" aria-label="Plus de gestes" hidden>
+    <button id="leger-m-defaire" class="leger-menu-item" type="button" role="menuitem"><svg class="icone" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6 L4 11 L9 16"/><path d="M4 11 H14 A5 5 0 0 1 14 21 H10"/></svg>Défaire le dernier geste</button>
+    <button id="leger-m-grand" class="leger-menu-item" type="button" role="menuitem"><svg class="icone" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9 V4 H9 M15 4 H20 V9 M20 15 V20 H15 M9 20 H4 V15"/></svg>Voir le bouquet en grand</button>
+    <button id="leger-m-lien" class="leger-menu-item" type="button" role="menuitem"><svg class="icone" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14 A4 4 0 0 0 15.7 14 L18.5 11.2 A4 4 0 0 0 12.8 5.5 L11.5 6.8"/><path d="M14 10 A4 4 0 0 0 8.3 10 L5.5 12.8 A4 4 0 0 0 11.2 18.5 L12.5 17.2"/></svg>Copier mon lien</button>
+    <span class="leger-menu-trait" aria-hidden="true"></span>
+    <div id="leger-m-refaire" class="leger-menu-refaire"></div>
+  </div>
+  <button id="leger-choisir" class="leger-choisir leger-ui" type="button" hidden><span class="leger-etoile" aria-hidden="true"><svg class="icone" viewBox="0 0 24 24" width="22" height="22"><path d="M12 3 L13.6 10.4 L21 12 L13.6 13.6 L12 21 L10.4 13.6 L3 12 L10.4 10.4 Z" fill="currentColor"/></svg></span><span class="leger-choisir-texte"><span id="leger-choisir-jour" class="leger-choisir-jour"></span><span id="leger-choisir-action" class="leger-choisir-action"></span></span></button>
+  <div id="leger-pose" class="leger-pose leger-ui" role="status" hidden></div>
+  <button id="leger-seul-retour" class="leger-rond leger-seul-retour leger-ui" type="button" aria-label="Revenir à l’établi" hidden><svg class="icone" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5 L8 12 L15 19"/></svg></button>
 </section>
 
 <div id="ips" class="ips" hidden></div>

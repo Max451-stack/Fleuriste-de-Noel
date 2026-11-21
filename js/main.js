@@ -97,6 +97,9 @@ const cadrage = { zoom: 1, decal: 0, decalX: 0 }; // zoom et décalages de la vu
 let glisseCadrage = null; // établi : { de, vers, debut } ; la vue glisse vers son nouveau centrage
 let apparitionVase = null; // { debut } : le vase arrive d'en haut et se pose quand on le choisit (mode composer)
 let etincelles = null; // gerbe de fin de ligne
+let scintilles = null; // variante légère : quelques étincelles sur la fleur qu'on vient de poser
+let tour = null; // variante légère : lent quart de tour de caméra après la pose { de, debut, duree, amplitude }
+const AXE_Y = new THREE.Vector3(0, 1, 0);
 let secousse = null; // petit élan du bouquet complet
 let poussieres = null;
 let repere = null; // établi : { cibles: [Object3D], debut } ; anneau doux autour de l'élément essayé
@@ -392,6 +395,32 @@ window.addEventListener('resize', () => {
 
 // ---------- Boucle ----------
 
+// Une gerbe d'étincelles vieillit ; elle quitte la scène quand elle a fini (renvoie alors null).
+function vieillir(g, t) {
+  if (!g) return null;
+  const age = (t - g.debut) / g.duree;
+  if (age >= 1) {
+    scene.remove(g.points);
+    g.points.geometry.dispose();
+    g.points.material.dispose();
+    return null;
+  }
+  g.points.material.uniforms.uAge.value = age;
+  return g;
+}
+
+// Variante légère, « le moment » : la caméra fait un lent aller-retour autour du bouquet (départ et arrivée doux) et
+// revient exactement à sa place ; le doigt ne la tourne pas pendant ce temps.
+function majTour(maintenant) {
+  if (!tour) return;
+  const s = Math.min(1, (maintenant - tour.debut) / tour.duree);
+  camera.position.copy(tour.de).applyAxisAngle(AXE_Y, tour.amplitude * Math.sin(Math.PI * s) ** 2).add(controles.target);
+  if (s >= 1) {
+    tour = null;
+    controles.enabled = true;
+  }
+}
+
 const horloge = new THREE.Clock();
 const teteMonde = new THREE.Vector3();
 const piedMonde = new THREE.Vector3();
@@ -461,18 +490,10 @@ function boucle() {
 
   majRepere(t);
   majGlisseCadrage(performance.now());
+  majTour(performance.now());
 
-  if (etincelles) {
-    const age = (t - etincelles.debut) / etincelles.duree;
-    if (age >= 1) {
-      scene.remove(etincelles.points);
-      etincelles.points.geometry.dispose();
-      etincelles.points.material.dispose();
-      etincelles = null;
-    } else {
-      etincelles.points.material.uniforms.uAge.value = age;
-    }
-  }
+  etincelles = vieillir(etincelles, t);
+  scintilles = vieillir(scintilles, t);
 
   controles.update();
   renderer.render(scene, camera);
@@ -679,6 +700,44 @@ function celebrer() {
   etincelles = { points, debut: U.uTemps.value, duree: 3.2 };
 }
 
+// Variante légère, « le moment » : quelques étincelles montent de la fleur qu'on vient de poser (éléments `els`,
+// sans le feuillage ajouté avec eux), à sa couleur, avec de l'or et de la crème.
+function scintiller(els) {
+  const boite = bouquet?.userData.boiteDe?.(els);
+  if (!boite || boite.isEmpty()) return;
+  const c = boite.getCenter(new THREE.Vector3());
+  const taille = boite.getSize(new THREE.Vector3());
+  const rayon = Math.max(0.08, Math.max(taille.x, taille.y) * 0.5);
+  const n = 18;
+  const rng = creerAleatoireLocal(Math.floor(U.uTemps.value * 1000) + 11);
+  const pos = new Float32Array(n * 3);
+  const vit = new Float32Array(n * 3);
+  const gr = new Float32Array(n);
+  const tei = new Float32Array(n * 3);
+  const teintes = [...els.filter((e) => e.couleur).map((e) => e.couleur), '#F2B33D', '#FFD36B', '#E0A030', '#FFF1C4'].map((h) => new THREE.Color(h));
+  for (let k = 0; k < n; k++) {
+    const a = rng() * Math.PI * 2;
+    const d = Math.sqrt(rng()) * rayon;
+    pos.set([c.x + Math.cos(a) * d, c.y + rng.entre(-0.4, 0.6) * rayon, c.z + Math.sin(a) * d * 0.6 + 0.05], k * 3);
+    vit.set([Math.cos(a) * rng.entre(0.05, 0.35), rng.entre(0.7, 1.3), Math.sin(a) * rng.entre(0.02, 0.15)], k * 3);
+    gr[k] = rng();
+    const t = rng.choix(teintes);
+    tei.set([t.r, t.g, t.b], k * 3);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('aVit', new THREE.BufferAttribute(vit, 3));
+  g.setAttribute('aGraine', new THREE.BufferAttribute(gr, 1));
+  g.setAttribute('aTeinte', new THREE.BufferAttribute(tei, 3));
+  const m = materiauEtincelles();
+  m.uniforms.uTaille.value = 240; // plus grosses que la gerbe de fin de ligne : elles doivent se voir sur le fond crème
+  const points = new THREE.Points(g, m);
+  points.frustumCulled = false;
+  if (scintilles) vieillir({ ...scintilles, duree: 0 }, U.uTemps.value);
+  scene.add(points);
+  scintilles = { points, debut: U.uTemps.value, duree: 1.9 };
+}
+
 const composerEl = document.getElementById('composer');
 const optionsEl = document.getElementById('jour-options');
 const titreJourEl = document.getElementById('jour-titre');
@@ -779,6 +838,8 @@ function boiteComposition(zoom) {
   const mesurer = () => {
     let haut = Infinity;
     let bas = -Infinity;
+    let gauche = Infinity;
+    let droite = -Infinity;
     for (const objet of [vase, bouquet]) {
       if (!objet) continue;
       objet.updateMatrixWorld(true);
@@ -797,10 +858,13 @@ function boiteComposition(zoom) {
           const y = ((1 - coinBoite.y) / 2) * h;
           haut = Math.min(haut, y);
           bas = Math.max(bas, y);
+          const x = ((coinBoite.x + 1) / 2) * w;
+          gauche = Math.min(gauche, x);
+          droite = Math.max(droite, x);
         }
       });
     }
-    return { haut, bas };
+    return { haut, bas, gauche, droite };
   };
   const boite = bouquet?.userData.poseFinale ? bouquet.userData.poseFinale(mesurer) : mesurer();
   vase.position.y = yVase;
@@ -1022,7 +1086,9 @@ const api = {
   // remplir (carnet) : le zoom est calculé pour qu'un bouquet complet (hauteurMonde, du pied du vase au sommet) occupe
   // cette part de la hauteur de la zone, quelle que soit la forme de l'écran ; zoom est alors ignoré.
   // Le bouquet complet fait aussi largeurMonde de large (axe du vase au milieu) : il doit tenir dans la largeur de la zone.
-  centrer({ haut, bas, gauche = null, droite = null, zoom, hauteurMin = 0, doux = false, remplir = 0, hauteurMonde = 2.7, largeurMonde = 2.0 }) {
+  // ajuster (variante légère, « Voir le bouquet en grand ») : ensuite, le zoom grandit pour que la composition telle qu'elle
+  // est occupe cette part de la zone (hauteur et largeur), au plus plafondAjuster fois.
+  centrer({ haut, bas, gauche = null, droite = null, zoom, hauteurMin = 0, doux = false, remplir = 0, hauteurMonde = 2.7, largeurMonde = 2.0, ajuster = 0, plafondAjuster = 2.2 }) {
     const w = conteneur.clientWidth;
     const h = conteneur.clientHeight;
     const rc = conteneur.getBoundingClientRect();
@@ -1037,7 +1103,15 @@ const api = {
       const xa = coinBoite.set(piedVase.x - largeurMonde / 2, piedVase.y + hauteurMonde / 2, piedVase.z).project(cam).x;
       const xb = coinBoite.set(piedVase.x + largeurMonde / 2, piedVase.y + hauteurMonde / 2, piedVase.z).project(cam).x;
       const largeurZone = gauche === null ? w : droite - gauche;
-      zoom = Math.min((remplir * (bas - haut)) / (((y1 - y0) / 2) * h), (remplir * largeurZone) / (((xb - xa) / 2) * w));
+      const z = Math.min((remplir * (bas - haut)) / (((y1 - y0) / 2) * h), (remplir * largeurZone) / (((xb - xa) / 2) * w));
+      // Avec zoom ET remplir (variante légère) : le zoom demandé, plafonné pour qu'un bouquet complet tienne.
+      zoom = zoom ? Math.min(zoom, z) : z;
+    }
+    if (ajuster && vase) {
+      const b0 = boiteComposition(zoom);
+      const largeurZone = gauche === null ? w : droite - gauche;
+      const k = Math.min((ajuster * (bas - haut)) / Math.max(1, b0.bas - b0.haut), (ajuster * largeurZone) / Math.max(1, 2 * Math.max(b0.axe - b0.gauche, b0.droite - b0.axe)), plafondAjuster);
+      if (k > 1) zoom *= k;
     }
     const boite = boiteComposition(zoom);
     const sommet = Math.min(boite.haut, boite.bas - hauteurMin);
@@ -1091,6 +1165,15 @@ const api = {
   apercu,
   apercuBouquet,
   celebrer: () => vase && celebrer(),
+  // Variante légère, « le moment » après la pose : lent aller-retour de la caméra (amplitude en radians de chaque côté,
+  // durée en ms) et étincelles sur les éléments posés. Rien en mode calme.
+  tourner({ amplitude = Math.PI / 4, duree = 3000 } = {}) {
+    if (MOUVEMENT_REDUIT) return;
+    if (tour) camera.position.copy(tour.de).add(controles.target);
+    tour = { de: camera.position.clone().sub(controles.target), debut: performance.now(), duree, amplitude };
+    controles.enabled = false;
+  },
+  etinceler: (els) => !MOUVEMENT_REDUIT && scintiller(els),
 };
 
 if (MODE_APP) import('./app.js').then((m) => m.demarrerApp(api));
@@ -1100,4 +1183,9 @@ if (DEBUG) {
 }
 
 // Pour les captures et l'exploration à la main.
-window.__scene = { r, reconstruire, reconstruireVase, choisirVase, appliquerReglages, renderer, camera, controles, scene, choisirOption, celebrer, recommencer, jour: () => jourCourant };
+window.__scene = { r, reconstruire, reconstruireVase, choisirVase, appliquerReglages, renderer, camera, controles, scene, choisirOption, celebrer, recommencer, jour: () => jourCourant,
+  // Part de la hauteur de l'écran occupée par le vase et son bouquet (pose finale), pour comparer les mises en page.
+  hauteurBouquet: () => {
+    const b = boiteComposition(cadrage.zoom);
+    return (b.bas - b.haut) / conteneur.clientHeight;
+  } };

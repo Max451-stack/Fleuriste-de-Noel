@@ -387,6 +387,20 @@ export function construireBouquet(r, rng, decor, vase, elements = [], max = NB_E
     donnees.rayonMasse += (donnees.rayonCibleMasse - donnees.rayonMasse) * Math.min(1, dt * 3);
   };
   donnees.enCours = () => presents.some((p) => p.arrivee);
+  // Boîte (monde) des éléments `els` déjà dans le bouquet : têtes d'une grappe, haut d'une plante, sans le feuillage
+  // ajouté avec eux (variante légère : étincelles sur la fleur qu'on vient de poser).
+  donnees.boiteDe = (els) => {
+    const cles = new Set(els.filter((e) => e.espece !== 'remplissage').map((e) => JSON.stringify(e)));
+    const boite = new THREE.Box3();
+    const b = new THREE.Box3();
+    for (const p of presents) {
+      if (!cles.has(JSON.stringify(p.el))) continue;
+      b.setFromObject(p.vedette ? p.vedette.tete : p.groupe);
+      if (!p.vedette) b.min.y = b.max.y - (b.max.y - b.min.y) * 0.45;
+      boite.union(b);
+    }
+    return boite;
+  };
   // Appelle mesure() avec tout le monde à sa place finale (arrivées et décalages terminés), puis remet l'état en cours
   // (la prochaine image le réapplique). Sert à cadrer le bouquet tel qu'il sera, sans attendre la fin des animations.
   donnees.poseFinale = (mesure) => {

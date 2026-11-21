@@ -37,6 +37,20 @@ const CROQUIS = {
 };
 const REMPLIR_CARNET = 0.86; // un bouquet complet occupe 86 % de la hauteur de la photo, quel que soit l'écran
 const REMPLIR_SEUL = 0.84; // vue seule (plein écran) : un bouquet complet occupe 84 % de la hauteur libre
+// Établi léger « le bouquet d'abord » (écran du jour par défaut ; ?leger=0 pour l'établi actuel) : la scène occupe tout l'écran. Zoom de l'établi (1,6 par fraction
+// d'écran libre), plafonné pour qu'un bouquet complet tienne dans 94 % de la zone libre, en hauteur et en largeur.
+const REMPLIR_LEGER = 0.94;
+const DUREE_MOMENT = 3000; // après la pose : l'interface s'efface, la caméra fait son quart de tour, étincelles
+const DUREE_POSE = 3500; // puis la pastille « … a rejoint ton bouquet », avec « Défaire », qui s'efface d'elle-même
+const TOUR_MOMENT = Math.PI / 4; // aller-retour de 45° de chaque côté (un quart de tour en tout), départ et arrivée doux
+// « Mettre le fuchsia dans le vase » : le nom de l'espèce avec son article.
+const AVEC_ARTICLE = {
+  dahlia: 'le dahlia', echinops: 'l’échinops', gomphrena: 'le gomphrena', anemone: 'l’anémone', hellebore: 'l’hellébore', scabieuse: 'la scabieuse',
+  nerine: 'la nérine', allium_schubertii: 'l’allium', leucospermum: 'le leucospermum', gloriosa: 'la gloriosa', protea: 'la protéa',
+  branche: 'la branche', eremurus: 'l’eremurus', orchidee: 'l’épi d’orchidée', kangourou: 'la patte de kangourou', heliconia: 'l’héliconia',
+  fritillaire: 'la fritillaire', fuchsia: 'le fuchsia', amarante: 'l’amarante', nepenthes: 'le népenthès', lanterne: 'la lanterne', houx: 'les baies de houx',
+  jarre: 'la jarre', potiche: 'la potiche', rond: 'le vase rond',
+};
 
 export function creerEtabli(app) {
   const { api, el, creer, aujourdhui, choix, vides } = app;
@@ -61,14 +75,24 @@ export function creerEtabli(app) {
   const croquisPleins = carnet && varCarnet === 'b';
   const petite = new URLSearchParams(location.search).get('ep'); // planche E4 (&ep=b|c|d)
   if (/^[a-z]$/.test(petite || '')) racine.classList.add(`petite-${petite}`);
+  // Établi léger (par défaut ; ?leger=0 pour l'établi actuel) : la petite vitrine et les étiquettes passent dans le panneau de la semaine (déplié par
+  // la pastille du haut) ; la table, la barre et l'en-tête de l'établi disparaissent.
+  const leger = Boolean(app.leger) && !carnet;
+  racine.classList.toggle('leger', leger);
+  if (leger) el('leger-panneau').prepend(racine.querySelector('.etabli-vitrine'), racine.querySelector('.etabli-fil'));
 
   let ligne = 'I';
   let visible = false;
   let feuille = null; // { jour, options, essai: indice | null, actuel: indice | -1, vue: 'options' | 'fiche', enEssai }
   let confirmer = false;
-  let vueSeule = false; // carnet : le vase et ses fleurs en plein écran (toucher la photo)
+  let vueSeule = false; // carnet : le vase et ses fleurs en plein écran (toucher la photo) ; légère : « Voir le bouquet en grand »
   let minuteurToast = 0;
   const pile = []; // gestes de la session : { ligne, avant: { jour: { c, vide } } }
+  // Variante légère : panneau de la semaine, menu « … », moment après la pose (minuteurs), pastille de la pose.
+  let panneau = false;
+  let menu = false;
+  let moment = false;
+  const minuteurs = { moment: 0, pose: 0, fiche: 0 };
 
   const jourDe = (l, jl) => app.jourGlobal(l, jl);
   const joursDe = (l) => [1, 2, 3, 4, 5, 6].map((jl) => jourDe(l, jl));
@@ -108,6 +132,23 @@ export function creerEtabli(app) {
       const haut = r.top + b;
       const bas = r.bottom - b;
       api.centrer({ haut, bas, gauche: r.left + b, droite: r.right - b, remplir: REMPLIR_CARNET, hauteurMin: (bas - haut) * HAUTEUR_MIN, doux: doux && !reduit });
+      return;
+    }
+    if (leger) {
+      // Légère : entre la rangée du haut et ce qui occupe le bas (feuille ouverte, bouton du jour, ou rien). Les positions
+      // sont lues sans les glissements en cours (offsetTop), pour viser la place finale.
+      const y0 = racine.getBoundingClientRect().top;
+      const sous = (n) => y0 + n.offsetTop;
+      const fe = el('etabli-feuille');
+      const ch = el('leger-choisir');
+      const marge = 28; // bas de l'écran (barre du téléphone)
+      let haut = vueSeule ? sous(el('leger-seul-retour')) + 44 + 10 : sous(racine.querySelector('.leger-haut')) + racine.querySelector('.leger-haut').offsetHeight + 8;
+      let bas = H - marge;
+      if (!vueSeule && !fe.hidden) bas = sous(fe) - 8;
+      else if (!vueSeule && !ch.hidden) bas = sous(ch) - 12;
+      if (bas - haut < 120) haut = Math.max(0, bas - 120);
+      // En grand : la composition telle qu'elle est remplit l'écran (un vase seul grossit, un bouquet complet tient).
+      api.centrer({ haut, bas, zoom: ((bas - haut) / H) * ZOOM_PAR_HAUTEUR, remplir: REMPLIR_LEGER, hauteurMin: vueSeule ? 0 : (bas - haut) * HAUTEUR_MIN, ajuster: vueSeule ? REMPLIR_SEUL : 0, doux: doux && !reduit });
       return;
     }
     const haut = racine.querySelector('.etabli-vitrine').getBoundingClientRect().bottom;
@@ -152,6 +193,205 @@ export function creerEtabli(app) {
     }
     el('etabli-sous-titre').textContent = `${app.NOMS_LIGNES[ligne]} · ${j1} – ${j1 + 5} déc.`;
     el('etabli-nom-vase').textContent = `Vase ${ligne}`;
+    if (leger) {
+      el('leger-semaine-nom').textContent = `Semaine ${numero(ligne)}`;
+      el('leger-sous-titre').textContent = `${app.NOMS_LIGNES[ligne]} · ${j1} – ${j1 + 5} déc.`;
+    }
+  }
+
+  // ---------- Variante légère : pastille de la semaine (6 points), bouton du jour, menu ----------
+  // Points : posé = plein, aujourd'hui = anneau doré, à venir = cerclé, vidé (à choisir) = cerclé en tirets.
+  function majLeger() {
+    const jours = joursDe(ligne);
+    const etats = jours.map(etat);
+    const points = el('leger-points');
+    points.replaceChildren(...etats.map((s, n) => {
+      const i = creer('i');
+      if (s.c) i.classList.add('pose');
+      else if (s.cle === 'a-choisir') i.classList.add('a-choisir');
+      if (jours[n] === aujourdhui) i.classList.add('jour');
+      return i;
+    }));
+    const n = etats.filter((s) => s.c).length;
+    el('leger-semaine').setAttribute('aria-label', `Semaine ${numero(ligne)}, ${n} jour${n > 1 ? 's' : ''} sur 6 : ${panneau ? 'replier' : 'voir'} la semaine`);
+    el('leger-semaine').setAttribute('aria-expanded', String(panneau));
+    // Le bouton du jour : seulement si la fleur du jour (de cette semaine) n'est pas choisie, et rien d'autre ouvert.
+    const b = el('leger-choisir');
+    const i = jours.indexOf(aujourdhui);
+    const sansFleur = i >= 0 && !etats[i].c;
+    if (sansFleur) {
+      const jl = i + 1;
+      el('leger-choisir-jour').textContent = `${aujourdhui === 1 ? '1er' : aujourdhui} décembre · ${ROLE_COURT[app.ROLE[jl]]}`;
+      el('leger-choisir-action').textContent = jl === 1 ? 'Choisir mon vase' : 'Choisir ma fleur';
+    }
+    const montrer = sansFleur && !feuille && !vueSeule;
+    if (b.hidden === montrer) b.hidden = !montrer;
+  }
+
+  function majMenu() {
+    el('leger-m-defaire').setAttribute('aria-disabled', String(pile.length === 0));
+    const zone = el('leger-m-refaire');
+    zone.replaceChildren();
+    if (confirmer) {
+      const q = creer('div', 'question');
+      const oui = creer('button', 'oui', 'Oui');
+      const non = creer('button', null, 'Non');
+      oui.type = 'button';
+      non.type = 'button';
+      oui.addEventListener('click', () => { fermerMenu(); refaire(); });
+      non.addEventListener('click', () => { confirmer = false; majMenu(); });
+      q.append(creer('span', null, 'Tout reprendre ?'), oui, non);
+      zone.appendChild(q);
+      if (menu) oui.focus({ preventScroll: true });
+      return;
+    }
+    const b = creer('button', null);
+    b.type = 'button';
+    b.setAttribute('role', 'menuitem');
+    b.innerHTML = '<svg class="icone" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12 A8 8 0 1 1 17.7 6.3"/><path d="M20 4 V9 H15"/></svg>';
+    b.append('Refaire le vase');
+    const rienAVider = joursDe(ligne).every((j) => j > aujourdhui || vides.has(j));
+    b.setAttribute('aria-disabled', String(rienAVider));
+    b.addEventListener('click', () => {
+      if (b.getAttribute('aria-disabled') === 'true') return;
+      confirmer = true;
+      majMenu();
+    });
+    zone.appendChild(b);
+  }
+
+  // Le voile assombrit la scène derrière le panneau de la semaine (plus légèrement derrière le menu) ; le toucher replie.
+  function majVoile() {
+    const v = el('leger-voile');
+    v.hidden = !(panneau || menu);
+    v.classList.toggle('menu', menu && !panneau);
+  }
+  function ouvrirPanneau() {
+    if (panneau) return;
+    fermerMenu();
+    panneau = true;
+    racine.classList.add('semaine-ouverte');
+    const p = el('leger-panneau');
+    p.style.translate = '';
+    p.hidden = false;
+    majVoile();
+    majLeger();
+  }
+  function fermerPanneau() {
+    if (!panneau) return;
+    panneau = false;
+    racine.classList.remove('semaine-ouverte');
+    el('leger-panneau').hidden = true;
+    majVoile();
+    majLeger();
+  }
+  function ouvrirMenu() {
+    if (menu) return;
+    fermerPanneau();
+    menu = true;
+    confirmer = false;
+    majMenu();
+    el('leger-menu').hidden = false;
+    el('leger-plus').setAttribute('aria-expanded', 'true');
+    majVoile();
+    el('leger-m-defaire').focus({ preventScroll: true });
+  }
+  function fermerMenu() {
+    if (!menu) return;
+    menu = false;
+    confirmer = false;
+    el('leger-menu').hidden = true;
+    el('leger-plus').setAttribute('aria-expanded', 'false');
+    majVoile();
+  }
+
+  // Glisser pour fermer : la feuille vers le bas, le panneau de la semaine vers le haut. Un appui sans glisser reste un
+  // toucher ordinaire (cartes, étiquettes) ; on ne glisse que depuis un endroit qui ne défile pas.
+  function glisserPourFermer(n, sens, fermer, depuis = () => true) {
+    let g = null;
+    n.addEventListener('pointerdown', (e) => {
+      if (!leger || e.button > 0 || !depuis(e)) return;
+      g = { y: e.clientY, t: performance.now(), id: e.pointerId, d: 0, pris: false };
+    });
+    n.addEventListener('pointermove', (e) => {
+      if (!g || e.pointerId !== g.id) return;
+      const d = (e.clientY - g.y) * sens;
+      if (!g.pris && d > 8) {
+        g.pris = true;
+        n.setPointerCapture(e.pointerId);
+        n.classList.add('glisse');
+      }
+      if (g.pris) {
+        g.d = Math.max(0, d);
+        n.style.translate = `0 ${g.d * sens}px`;
+      }
+    });
+    const fin = (e) => {
+      if (!g || e.pointerId !== g.id) return;
+      const { d, t, pris } = g;
+      g = null;
+      if (!pris) return;
+      n.classList.remove('glisse');
+      const vite = d / Math.max(1, performance.now() - t) > 0.5;
+      if (d > 70 || (vite && d > 24)) {
+        n.style.translate = `0 ${sens * (n.offsetHeight + 20)}px`;
+        setTimeout(() => { n.style.translate = ''; fermer(); }, reduit ? 0 : 200);
+      } else n.style.translate = '';
+    };
+    n.addEventListener('pointerup', fin);
+    n.addEventListener('pointercancel', fin);
+  }
+
+  // ---------- Variante légère : le moment après la pose, puis la pastille ----------
+  function finirMoment() {
+    clearTimeout(minuteurs.moment);
+    moment = false;
+    racine.classList.remove('moment');
+  }
+  function masquerPose() {
+    clearTimeout(minuteurs.pose);
+    clearTimeout(minuteurs.fiche);
+    el('leger-pose').hidden = true;
+  }
+  function montrerPose(jour) {
+    const c = app.choixDe(jour);
+    if (!c) return;
+    const jl = app.jourDeLigne(jour);
+    const p = el('leger-pose');
+    p.classList.remove('part');
+    const texte = creer('button', 'leger-pose-texte');
+    texte.type = 'button';
+    texte.append(creer('span', 'leger-pose-nom', `${nomCourt(jl, c)} ${app.nomCouleur(ligne, c.couleur)}`),
+      creer('span', 'leger-pose-suite', jl === 1 ? 'sera ton vase de la semaine' : 'a rejoint ton bouquet'));
+    texte.setAttribute('aria-label', `${nomDe(jl, c)} ${app.nomCouleur(ligne, c.couleur)} ${jl === 1 ? 'sera ton vase de la semaine' : 'a rejoint ton bouquet'} : lire sa fiche`);
+    const d = creer('button', 'defaire');
+    d.type = 'button';
+    d.innerHTML = '<svg class="icone" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6 L4 11 L9 16"/><path d="M4 11 H14 A5 5 0 0 1 14 21 H10"/></svg>';
+    d.append('Défaire');
+    d.addEventListener('click', () => { masquerPose(); defaire(); });
+    // Toucher la pastille ouvre tout de suite la fiche (le mot du jour) ; sinon elle s'ouvre quand la pastille part.
+    texte.addEventListener('click', () => { masquerPose(); ouvrirFiche(jour); });
+    p.replaceChildren(texte, d);
+    p.hidden = false;
+    clearTimeout(minuteurs.pose);
+    clearTimeout(minuteurs.fiche);
+    minuteurs.pose = setTimeout(() => {
+      p.classList.add('part');
+      minuteurs.fiche = setTimeout(() => {
+        p.hidden = true;
+        // Le mot du jour ne doit pas passer inaperçu : la fiche s'ouvre d'elle-même s'il y en a un.
+        if (visible && !feuille && app.aUnMot(jour)) ouvrirFiche(jour);
+      }, reduit ? 0 : 400);
+    }, DUREE_POSE);
+  }
+  function ouvrirFiche(jour) {
+    if (!visible || etat(jour).cle === 'futur' || !app.choixDe(jour)) return;
+    ouvrirFeuille(jour);
+    if (feuille) {
+      feuille.vue = 'fiche';
+      dessinerFeuille();
+      cadrer(true);
+    }
   }
 
   // ---------- E4 · La petite vitrine : les 4 semaines (remplace les flèches) ----------
@@ -413,6 +653,7 @@ export function creerEtabli(app) {
   }
 
   function dessinerStatut() {
+    if (leger) return majLeger();
     const jours = joursDe(ligne);
     const etats = jours.map(etat);
     const n = etats.filter((s) => s.c).length;
@@ -447,6 +688,7 @@ export function creerEtabli(app) {
   }
 
   function majBarre() {
+    if (leger) return majMenu();
     idDe('defaire').setAttribute('aria-disabled', String(pile.length === 0));
     const zone = idDe('refaire');
     zone.replaceChildren();
@@ -510,6 +752,11 @@ export function creerEtabli(app) {
     }
     if (feuille?.enEssai) composer();
     confirmer = false;
+    if (leger) {
+      fermerPanneau();
+      fermerMenu();
+      masquerPose();
+    }
     majBarre();
     masquerToast();
     const jl = app.jourDeLigne(jour);
@@ -519,6 +766,7 @@ export function creerEtabli(app) {
     feuille = { jour, options, essai: actuel >= 0 ? actuel : null, actuel, vue: 'options', enEssai: false };
     dessinerFeuille();
     dessinerEtiquettes();
+    if (leger) cadrer(true); // la scène se recadre au-dessus de la feuille
   }
 
   function fermerFeuille() {
@@ -527,6 +775,7 @@ export function creerEtabli(app) {
     feuille = null;
     el('etabli-feuille').hidden = true;
     dessinerEtiquettes();
+    if (leger) cadrer(true);
   }
 
   function essayer(i) {
@@ -551,11 +800,19 @@ export function creerEtabli(app) {
     const b = f.querySelector('.principal');
     if (!b) return;
     const deja = feuille.essai !== null && feuille.essai === feuille.actuel;
-    b.textContent = deja ? 'Revoir sa fiche' : 'Mettre dans le vase';
+    let texte = deja ? 'Revoir sa fiche' : 'Mettre dans le vase';
+    if (leger && !deja && feuille.essai !== null) {
+      // « Mettre le fuchsia dans le vase » ; le jour du vase : « Prendre la potiche ».
+      const o = feuille.options[feuille.essai];
+      const nom = AVEC_ARTICLE[o.espece];
+      if (nom) texte = app.jourDeLigne(feuille.jour) === 1 ? `Prendre ${nom}` : `Mettre ${nom} dans le vase`;
+    }
+    b.textContent = texte;
     b.setAttribute('aria-disabled', String(feuille.essai === null));
   }
 
   function dessinerFeuille() {
+    if (leger) return dessinerFeuilleLegere();
     const f = el('etabli-feuille');
     f.replaceChildren(creer('span', 'poignee'));
     f.hidden = false;
@@ -619,6 +876,79 @@ export function creerEtabli(app) {
     majCartes();
   }
 
+  // Variante légère : feuille compacte (poignée, titre sur une ligne et petit ×, 3 cartes à vignette de 56 px, un seul
+  // bouton « Mettre le … dans le vase ») ; elle se ferme en glissant vers le bas.
+  function dessinerFeuilleLegere() {
+    const f = el('etabli-feuille');
+    const { jour } = feuille;
+    const jl = app.jourDeLigne(jour);
+    const role = app.ROLE[jl];
+    const tete = creer('div', 'leger-feuille-tete');
+    const ligneTitre = creer('div', 'leger-feuille-ligne');
+    const titre = creer('h2', null, `${jour === 1 ? '1er' : jour} déc. · ${ROLE_COURT[role]}`);
+    titre.id = 'etabli-feuille-titre';
+    const x = creer('button', 'leger-fermer');
+    x.type = 'button';
+    x.setAttribute('aria-label', 'Fermer');
+    x.innerHTML = '<svg class="icone" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6 L18 18 M18 6 L6 18"/></svg>';
+    x.addEventListener('click', fermerFeuille);
+    ligneTitre.append(titre, x);
+    tete.append(creer('span', 'poignee'), ligneTitre);
+    f.replaceChildren(tete);
+    f.style.translate = '';
+    f.hidden = false;
+    f.classList.toggle('choix', feuille.vue !== 'fiche');
+    const rang = creer('div', 'rang');
+    if (feuille.vue === 'fiche') {
+      f.appendChild(app.ficheDe(jour));
+      const changer = creer('button', 'etabli-bouton', jl === 1 ? 'Changer de vase' : 'Changer de fleur');
+      changer.type = 'button';
+      changer.style.flex = '1 1 auto';
+      changer.style.justifyContent = 'center';
+      changer.addEventListener('click', () => { feuille.vue = 'options'; dessinerFeuille(); cadrer(true); });
+      rang.append(changer);
+      f.appendChild(rang);
+      f.scrollTop = 0;
+      return;
+    }
+    const c = etat(jour).c;
+    if (c?.surprise) f.appendChild(creer('p', 'note-surprise', app.typo('✦ Élément surprise : tu peux le remplacer par un de ces trois.')));
+    if (app.PLAN[jour].lot > app.lotPublie) f.appendChild(creer('p', 'note-suite', app.MESSAGE_SUITE_ARRIVE));
+    const cartes = creer('div', 'cartes');
+    feuille.options.forEach((o, i) => {
+      const carte = creer('button', 'carte');
+      carte.type = 'button';
+      const img = creer('img', 'carte-apercu');
+      img.alt = '';
+      img.width = 56;
+      img.height = 56;
+      const col = creer('span', 'carte-couleur');
+      col.append(app.pastille(o.hex), document.createTextNode(o.nomCouleur));
+      carte.append(img, creer('span', 'carte-nom', o.nom.replace(/\s*\(.*\)\s*$/, '')), col);
+      carte.addEventListener('click', () => essayer(i));
+      cartes.appendChild(carte);
+      const jourVu = jour;
+      setTimeout(() => {
+        if (feuille?.jour !== jourVu || !visible) return;
+        img.src = api.apercu(o.espece, o.hex, role);
+      }, 40 + i * 60);
+    });
+    f.appendChild(cartes);
+    const poserB = creer('button', 'etabli-bouton principal', 'Mettre dans le vase');
+    poserB.type = 'button';
+    poserB.addEventListener('click', () => {
+      if (poserB.getAttribute('aria-disabled') === 'true') return;
+      if (feuille.essai === feuille.actuel) {
+        feuille.vue = 'fiche';
+        dessinerFeuille();
+        cadrer(true);
+      } else poser();
+    });
+    rang.append(poserB);
+    f.appendChild(rang);
+    majCartes();
+  }
+
   // ---------- Gestes : poser, défaire, refaire ----------
   const instantane = (jours) => Object.fromEntries(jours.map((j) => [j, { c: choix[j] ? { ...choix[j] } : null, vide: vides.has(j) }]));
   function restaurer(avant) {
@@ -639,6 +969,7 @@ export function creerEtabli(app) {
     choix[jour] = { espece: o.espece, couleur: o.couleur, surprise: false };
     vides.delete(jour);
     app.sauver();
+    if (leger) return poserLeger(jour, o, etaitComplet);
     composer(null, true); // même disposition, sans le repère ; la vue se recentre en douceur
     feuille.actuel = essai;
     feuille.enEssai = false;
@@ -650,11 +981,47 @@ export function creerEtabli(app) {
     if (!etaitComplet && app.ligneComplete(ligne) && app.jourDeLigne(jour) >= 2) setTimeout(() => visible && api.celebrer(), 700);
   }
 
+  // Variante légère : la feuille se ferme, l'interface s'efface 3 secondes (lent quart de tour de la caméra, quelques
+  // étincelles sur la fleur nouvelle), puis la pastille « … a rejoint ton bouquet » avec « Défaire » ; la fiche (le mot du
+  // jour) s'ouvre quand la pastille part. Mode calme : pas de moment, la pastille tout de suite.
+  function poserLeger(jour, o, etaitComplet) {
+    feuille = null;
+    el('etabli-feuille').hidden = true;
+    masquerToast();
+    masquerPose();
+    composer(null, true); // même disposition, sans le repère ; la vue glisse vers le repos (sans le bouton du jour)
+    dessinerEtiquettes();
+    dessinerVitrine();
+    majBarre();
+    const jl = app.jourDeLigne(jour);
+    const complet = !etaitComplet && app.ligneComplete(ligne) && jl >= 2;
+    finirMoment();
+    if (reduit) {
+      montrerPose(jour);
+      if (complet) api.celebrer();
+      return;
+    }
+    moment = true;
+    racine.classList.add('moment');
+    api.tourner({ amplitude: TOUR_MOMENT, duree: DUREE_MOMENT });
+    if (jl >= 2) setTimeout(() => visible && api.etinceler(app.elementsDuChoix(ligne, jl, { espece: o.espece, couleur: o.couleur, hex: o.hex })), 250);
+    if (complet) setTimeout(() => visible && api.celebrer(), 900);
+    minuteurs.moment = setTimeout(() => {
+      finirMoment();
+      if (visible) montrerPose(jour);
+    }, DUREE_MOMENT);
+  }
+
   function defaire() {
     const g = pile.pop();
     if (!g) return;
     restaurer(g.avant);
     app.sauver();
+    if (leger) {
+      finirMoment();
+      masquerPose();
+      fermerMenu();
+    }
     feuille = null;
     el('etabli-feuille').hidden = true;
     confirmer = false;
@@ -666,6 +1033,11 @@ export function creerEtabli(app) {
 
   function refaire() {
     const jours = joursDe(ligne).filter((j) => j <= aujourdhui);
+    if (leger) {
+      finirMoment();
+      masquerPose();
+      fermerMenu();
+    }
     pile.push({ ligne, avant: instantane(jours) });
     for (const j of jours) {
       delete choix[j];
@@ -692,6 +1064,10 @@ export function creerEtabli(app) {
     ligne = LIGNES[i];
     confirmer = false;
     masquerToast();
+    if (leger) {
+      finirMoment();
+      masquerPose();
+    }
     toutDessiner();
     composer(null, true);
     const zone = carnet ? el('carnet-jours') : el('etabli-etiquettes');
@@ -722,6 +1098,42 @@ export function creerEtabli(app) {
     if (focus) el('carnet-agrandir').focus({ preventScroll: true });
   }
 
+  // Variante légère : tout replié, rien en cours (ouverture et départ de l'établi).
+  function remettreLeger() {
+    finirMoment();
+    masquerPose();
+    fermerMenu();
+    fermerPanneau();
+    racine.classList.remove('seul');
+    el('leger-seul-retour').hidden = true;
+  }
+
+  // ---------- Variante légère : voir le bouquet en grand ----------
+  // Toute l'interface s'efface ; un bouton rond (ou Échap) la ramène. Un essai en cours n'existe pas ici (le menu ferme
+  // la feuille avant).
+  function ouvrirGrand() {
+    if (!leger || vueSeule || !visible) return;
+    fermerMenu();
+    fermerPanneau();
+    if (feuille) fermerFeuille();
+    masquerPose();
+    vueSeule = true;
+    racine.classList.add('seul');
+    el('leger-seul-retour').hidden = false;
+    majLeger();
+    cadrer(true);
+    el('leger-seul-retour').focus({ preventScroll: true });
+  }
+  function fermerGrand() {
+    if (!vueSeule) return;
+    vueSeule = false;
+    racine.classList.remove('seul');
+    el('leger-seul-retour').hidden = true;
+    majLeger();
+    cadrer(true);
+    el('leger-plus').focus({ preventScroll: true });
+  }
+
   // ---------- Événements ----------
   idDe('retour').addEventListener('click', () => app.montrerAccueil());
   idDe('defaire').addEventListener('click', () => { if (pile.length) defaire(); });
@@ -730,6 +1142,31 @@ export function creerEtabli(app) {
     el('carnet-agrandir').addEventListener('click', ouvrirVueSeule);
     el('carnet-seul-retour').addEventListener('click', () => fermerVueSeule());
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && vueSeule) fermerVueSeule(); });
+  }
+  if (leger) {
+    el('leger-retour').addEventListener('click', () => app.montrerAccueil());
+    el('leger-semaine').addEventListener('click', () => (panneau ? fermerPanneau() : ouvrirPanneau()));
+    el('leger-plus').addEventListener('click', () => (menu ? fermerMenu() : ouvrirMenu()));
+    el('leger-voile').addEventListener('click', () => { fermerMenu(); fermerPanneau(); });
+    el('leger-choisir').addEventListener('click', () => ouvrirFeuille(aujourdhui));
+    el('leger-m-defaire').addEventListener('click', () => {
+      if (!pile.length) return;
+      fermerMenu();
+      defaire();
+    });
+    el('leger-m-grand').addEventListener('click', ouvrirGrand);
+    el('leger-m-lien').addEventListener('click', () => fermerMenu()); // la copie elle-même : js/app.js
+    el('leger-seul-retour').addEventListener('click', fermerGrand);
+    // Toucher une étiquette du panneau ouvre la feuille de son jour (le panneau se replie) : voir ouvrirFeuille.
+    glisserPourFermer(el('etabli-feuille'), 1, fermerFeuille, (e) => el('etabli-feuille').scrollTop <= 0 || Boolean(e.target.closest('.leger-feuille-tete')));
+    glisserPourFermer(el('leger-panneau'), -1, fermerPanneau);
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape' || !visible) return;
+      if (menu) fermerMenu();
+      else if (panneau) fermerPanneau();
+      else if (vueSeule) fermerGrand();
+      else if (feuille) fermerFeuille();
+    });
   }
 
   return {
@@ -746,10 +1183,12 @@ export function creerEtabli(app) {
       decor.hidden = true; // E4 : la petite vitrine remplace la fenêtre de nuit peinte sur le mur
       el('etabli-feuille').hidden = true;
       masquerToast();
+      if (leger) remettreLeger();
       api.afficherScene(true);
       toutDessiner();
       composer(); // cadre aussi la vue (sans glisser)
-      if (jour && etat(jour).cle !== 'futur') ouvrirFeuille(jour);
+      // Légère : on arrive devant le bouquet (le bouton du jour attend en bas) ; un autre jour touché ouvre sa feuille.
+      if (jour && etat(jour).cle !== 'futur' && !(leger && jour === aujourdhui)) ouvrirFeuille(jour);
     },
     cacher() {
       visible = false;
@@ -760,6 +1199,7 @@ export function creerEtabli(app) {
       racine.hidden = true;
       decor.hidden = true;
       masquerToast();
+      if (leger) remettreLeger();
     },
     get visible() {
       return visible;
