@@ -572,9 +572,9 @@ export function demarrerApp(api) {
   }
 
   el('tiroir-retour').addEventListener('click', montrerAccueil);
-  if (accueilMaison) {
-    el('tiroir-retour').textContent = '‹ Maison';
-    el('tiroir-retour').setAttribute('aria-label', 'Retour à la maison');
+  // Le bouton « Maison » ramène à l'accueil (la maison ; l'ancien cabinet avec ?accueil=cabinet).
+  if (!accueilMaison) {
+    for (const id of ['tiroir-retour', 'etabli-retour', 'carnet-retour', 'carnet-seul-maison', 'leger-retour', 'leger-seul-maison']) el(id).setAttribute('aria-label', 'Retour au cabinet');
   }
 
   // ---------- Arrivée ----------

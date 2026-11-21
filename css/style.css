@@ -763,8 +763,11 @@ body.app .titre, body.app .actions { display: none; }
 .etabli.carnet.vue-seule .etabli-feuille, .etabli.carnet.vue-seule .etabli-toast { visibility: hidden; }
 .carnet-seul { position: absolute; inset: 0; pointer-events: none; }
 .carnet-seul[hidden] { display: none; }
+.carnet-seul-haut { position: absolute; top: calc(14px + env(safe-area-inset-top)); left: 14px; display: flex; align-items: center; gap: 8px; pointer-events: none; }
+.carnet-seul-haut .rond-maison { animation: seul-apparait 0.35s ease-out; }
+.etabli.calme .carnet-seul-haut .rond-maison { animation: none; }
 .carnet-seul-retour {
-  position: absolute; top: calc(14px + env(safe-area-inset-top)); left: 14px; pointer-events: auto; display: inline-flex; align-items: center; gap: 6px;
+  pointer-events: auto; display: inline-flex; align-items: center; gap: 6px;
   min-height: 44px; padding: 0 16px 0 10px; border-radius: 999px; border: 1px solid rgba(110, 74, 46, 0.35); background: rgba(255, 246, 228, 0.94);
   color: #5A3A22; font: 600 14px system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; cursor: pointer; box-shadow: 0 4px 12px rgba(90, 53, 24, 0.18);
   animation: seul-apparait 0.35s ease-out;
@@ -911,6 +914,8 @@ body.app .titre, body.app .actions { display: none; }
 .etabli.leger .etabli-toast { bottom: calc(108px + env(safe-area-inset-bottom)); }
 /* Voir le bouquet en grand : toute l'interface s'efface, un bouton rond pour revenir. */
 .leger-seul-retour { position: absolute; top: calc(14px + env(safe-area-inset-top)); left: 12px; z-index: 8; animation: leger-fondu 0.35s ease-out; }
+.leger-seul-maison { position: absolute; top: calc(14px + env(safe-area-inset-top)); left: 64px; z-index: 8; animation: leger-fondu 0.35s ease-out; }
+.etabli.leger.calme .leger-seul-maison { animation: none; }
 .etabli.leger.calme .leger-voile, .etabli.leger.calme .leger-panneau, .etabli.leger.calme .leger-menu, .etabli.leger.calme .leger-choisir,
 .etabli.leger.calme .leger-pose, .etabli.leger.calme .leger-seul-retour { animation: none; }
 .etabli.leger.calme .leger-haut, .etabli.leger.calme .leger-choisir, .etabli.leger.calme .leger-pose, .etabli.leger.calme .etabli-feuille,
@@ -919,3 +924,12 @@ body.app .titre, body.app .actions { display: none; }
   .leger-voile, .leger-panneau, .leger-menu, .leger-choisir, .leger-pose, .leger-seul-retour { animation: none; }
   .leger-haut, .leger-choisir, .leger-pose, .etabli.leger .etabli-feuille, .leger-chevron, .leger-panneau { transition: none; }
 }
+
+/* ---------- Bouton « Maison » : toujours visible hors de la maison (établi léger, établi actuel, carnet, vues en grand,
+   ancien tiroir) ; bouton rond de l'interface légère avec une petite maison. Un toucher ramène à la maison. ---------- */
+.rond-maison {
+  flex: none; width: 44px; height: 44px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 22px; cursor: pointer;
+  background: rgba(251, 244, 230, 0.78); color: #3A2416; box-shadow: 0 2px 8px rgba(58, 36, 22, 0.12); pointer-events: auto; font: inherit;
+}
+.rond-maison:active { scale: 0.95; }
+.rond-maison:focus-visible { outline: 3px solid rgba(201, 162, 117, 0.85); outline-offset: 2px; }

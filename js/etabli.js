@@ -1106,6 +1106,7 @@ export function creerEtabli(app) {
     fermerPanneau();
     racine.classList.remove('seul');
     el('leger-seul-retour').hidden = true;
+    el('leger-seul-maison').hidden = true;
   }
 
   // ---------- Variante légère : voir le bouquet en grand ----------
@@ -1120,6 +1121,7 @@ export function creerEtabli(app) {
     vueSeule = true;
     racine.classList.add('seul');
     el('leger-seul-retour').hidden = false;
+    el('leger-seul-maison').hidden = false;
     majLeger();
     cadrer(true);
     el('leger-seul-retour').focus({ preventScroll: true });
@@ -1129,6 +1131,7 @@ export function creerEtabli(app) {
     vueSeule = false;
     racine.classList.remove('seul');
     el('leger-seul-retour').hidden = true;
+    el('leger-seul-maison').hidden = true;
     majLeger();
     cadrer(true);
     el('leger-plus').focus({ preventScroll: true });
@@ -1141,6 +1144,7 @@ export function creerEtabli(app) {
   if (carnet) {
     el('carnet-agrandir').addEventListener('click', ouvrirVueSeule);
     el('carnet-seul-retour').addEventListener('click', () => fermerVueSeule());
+    el('carnet-seul-maison').addEventListener('click', () => app.montrerAccueil());
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && vueSeule) fermerVueSeule(); });
   }
   if (leger) {
@@ -1157,6 +1161,7 @@ export function creerEtabli(app) {
     el('leger-m-grand').addEventListener('click', ouvrirGrand);
     el('leger-m-lien').addEventListener('click', () => fermerMenu()); // la copie elle-même : js/app.js
     el('leger-seul-retour').addEventListener('click', fermerGrand);
+    el('leger-seul-maison').addEventListener('click', () => app.montrerAccueil());
     // Toucher une étiquette du panneau ouvre la feuille de son jour (le panneau se replie) : voir ouvrirFeuille.
     glisserPourFermer(el('etabli-feuille'), 1, fermerFeuille, (e) => el('etabli-feuille').scrollTop <= 0 || Boolean(e.target.closest('.leger-feuille-tete')));
     glisserPourFermer(el('leger-panneau'), -1, fermerPanneau);
@@ -1191,6 +1196,10 @@ export function creerEtabli(app) {
       if (jour && etat(jour).cle !== 'futur' && !(leger && jour === aujourdhui)) ouvrirFeuille(jour);
     },
     cacher() {
+      if (feuille?.enEssai) {
+        feuille.enEssai = false;
+        composer(); // l'essai est annulé : rien n'est posé, la scène revient aux choix enregistrés
+      }
       visible = false;
       feuille = null;
       vueSeule = false;
