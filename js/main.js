@@ -1166,7 +1166,8 @@ const api = {
   centrer({ haut, bas, gauche = null, droite = null, zoom, hauteurMin = 0, doux = false, remplir = 0, hauteurMonde = 2.7, largeurMonde = 2.0, ajuster = 0, plafondAjuster = 2.2 }) {
     if (toileMontree) {
       // Atelier du peintre : la toile entière dans la zone libre (dans la photo du carnet, sans marge).
-      chevalet.placer({ haut, bas, doux, ...(gauche === null ? {} : { gauche, droite, marge: 0 }) });
+      // En grand (ajuster), elle va d'un bord à l'autre de l'écran.
+      chevalet.placer({ haut, bas, doux, ...(gauche === null ? {} : { gauche, droite }), ...((gauche !== null || ajuster) && { marge: 0 }) });
       return;
     }
     const w = conteneur.clientWidth;
@@ -1208,19 +1209,24 @@ const api = {
   },
   // Pose la composition d'une ligne : vase (ou mousse seule), éléments déjà là, éléments nouveaux qui se posent.
   // repere (établi) : anneau doux autour des éléments nouveaux (ou du vase s'il est nouveau) ; sinon aucun.
+  // pose : { nouveaux, vase } ce qui vient d'être posé (atelier du peintre : la nouvelle fleur se peint sous les yeux).
   composer(composition) {
-    const { ligne, vase: nom, elements: base, nouveaux = [], animerVase = false, repere: avecRepere = false, repereFixe = [], repereVase = false } = composition;
-    derniere = composition;
+    const { ligne, vase: nom, elements: base, nouveaux = [], animerVase = false, repere: avecRepere = false, repereFixe = [], repereVase = false, pose = null } = composition;
+    derniere = { ...composition, pose: null };
     if (enToile(ligne)) {
       // La toile (repeinte après chaque geste) ; si le peintre échoue, la scène 3D en laine la remplace.
       r.ligne = ligne;
       repere = null;
       toileMontree = true;
       majVisibilite();
-      chevalet.montrer({ ligne, vase: nom, elements: [...base, ...nouveaux, ...repereFixe] }, () => {
-        chevalet.afficher(false);
-        chevalet = null;
-        api.composer(composition);
+      const neufs = [...nouveaux, ...repereFixe];
+      chevalet.montrer({ ligne, vase: nom, elements: [...base, ...neufs], nouveaux: pose ? pose.nouveaux : neufs, vaseNouveau: pose ? pose.vase : repereVase }, {
+        pose: Boolean(pose),
+        siEchec: () => {
+          chevalet.afficher(false);
+          chevalet = null;
+          api.composer({ ...composition, pose: null });
+        },
       });
       return;
     }
@@ -1262,7 +1268,16 @@ const api = {
     }
   },
   apercu,
-  apercuBouquet,
+  // Petite image d'un bouquet. Ligne du peintre : sa toile en miniature (une promesse, le temps qu'elle soit peinte).
+  apercuBouquet(ligne, vase, els = [], L = 200, H = 320, ancre = null) {
+    if (!enToile(ligne)) return apercuBouquet(ligne, vase, els, L, H, ancre);
+    return chevalet.miniature({ ligne, vase, elements: els }, L, H, { nuit: ancre !== 'pied' }).then((url) => url || apercuBouquet(ligne, vase, els, L, H, ancre));
+  },
+  peinte: enToile, // la ligne est-elle montrée en toile ?
+  // La toile seule, en petit (le chevalet de la vitrine de la maison) ; null si la ligne n'est pas peinte.
+  tableau: (ligne, vase, els, L) => (enToile(ligne) ? chevalet.tableau({ ligne, vase, elements: els }, L) : null),
+  // Le geste du peintre en cours (une promesse, tenue quand la fleur est peinte ou qu'un toucher l'a terminé) ; sinon null.
+  geste: () => (toileMontree ? chevalet?.geste || null : null),
   celebrer: () => vase && !toileMontree && celebrer(),
   // Variante légère, « le moment » après la pose : lent aller-retour de la caméra (amplitude en radians de chaque côté,
   // durée en ms) et étincelles sur les éléments posés. Rien en mode calme.

@@ -419,6 +419,14 @@ export function construireBouquet(r, rng, decor, vase, elements = [], max = NB_E
     }
     return boite;
   };
+  // Groupes des éléments `els` (et du collier de feuilles s'ils sont les premiers) : le peintre (js/chevalet.js) sait ainsi
+  // quelles pièces sont nouvelles.
+  donnees.groupesDe = (els) => {
+    const cles = new Set(els.map((e) => JSON.stringify(e)));
+    const liste = presents.filter((p) => cles.has(JSON.stringify(p.el))).map((p) => p.groupe);
+    if (collier && liste.length === presents.length) liste.push(collier);
+    return liste;
+  };
   // Appelle mesure() avec tout le monde à sa place finale (arrivées et décalages terminés), puis remet l'état en cours
   // (la prochaine image le réapplique). Sert à cadrer le bouquet tel qu'il sera, sans attendre la fin des animations.
   donnees.poseFinale = (mesure) => {

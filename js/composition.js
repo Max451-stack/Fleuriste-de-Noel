@@ -61,6 +61,14 @@ export function elementsDuChoix(ligne, jour, option) {
   return liste;
 }
 
+// Rang d'un élément dans le bouquet, dans l'ordre des jours (le même quel que soit l'ordre des choix).
+export function rangElement(el) {
+  if (el.kind === 'vedette') return (Math.floor(el.index / 3) + 2) * 100 + (el.index % 3);
+  if (el.index <= 1) return (5 + el.index) * 100;
+  for (const [jour, liste] of Object.entries(REMPLISSAGE)) if (liste.includes(el.index)) return Number(jour) * 100 + 10 + liste.indexOf(el.index);
+  return 9999;
+}
+
 // Choix par défaut d'un jour (aperçus, bouquet affiché sans composer) : une grappe de chaque famille,
 // la première ligne et la première touche folle.
 const CHOIX_PAR_DEFAUT = { 2: 0, 3: 2, 4: 1, 5: 0, 6: 0 };

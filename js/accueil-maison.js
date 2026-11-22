@@ -113,6 +113,9 @@ export function creerAccueilMaison(conteneur, { options = {}, calme = false, qua
         taches.push({ rendre: () => options.apercuBouquet(c.ligne, c.vase, c.elements, 240, 384), poser: (img) => b.poser(p.i, img) });
       }
     }
+    // Semaine du peintre : la toile en cours, sur le petit chevalet de la vitrine.
+    const tab = maison.userData.tableau;
+    if (tab && options.tableau) taches.push({ rendre: () => options.tableau(), poser: (img) => tab.poser(img) });
     const tour = ++tourRemplissage;
     restants = taches.length;
     const suivant = () => {
@@ -134,13 +137,20 @@ export function creerAccueilMaison(conteneur, { options = {}, calme = false, qua
         if (tour === tourRemplissage) t.poser(img);
         fini();
       };
-      if (images.has(url)) return poser(images.get(url));
-      const img = new Image();
-      img.onload = () => {
-        images.set(url, img);
-        poser(img);
+      const montrer = (adresse) => {
+        if (!adresse) return fini();
+        if (images.has(adresse)) return poser(images.get(adresse));
+        const img = new Image();
+        img.onload = () => {
+          images.set(adresse, img);
+          poser(img);
+        };
+        img.onerror = fini;
+        img.src = adresse;
       };
-      img.src = url;
+      // Ligne du peintre : l'image arrive quand la toile est peinte.
+      if (typeof url?.then === 'function') url.then(montrer, fini);
+      else montrer(url);
     };
     setTimeout(suivant, 60);
   }

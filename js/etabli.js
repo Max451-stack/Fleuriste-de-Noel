@@ -92,6 +92,7 @@ export function creerEtabli(app) {
   let panneau = false;
   let menu = false;
   let moment = false;
+  let numeroMoment = 0;
   const minuteurs = { moment: 0, pose: 0, fiche: 0 };
 
   const jourDe = (l, jl) => app.jourGlobal(l, jl);
@@ -160,7 +161,8 @@ export function creerEtabli(app) {
   // un vase provisoire (la première option du jour 1) pour que le bouquet reste visible.
   const vaseProvisoire = (l) => app.optionsDuJour(l, 1)[0].espece;
 
-  function composer(essai = null, doux = false) {
+  // pose : { nouveaux, vase } ce qui vient d'être posé (atelier du peintre : il se peint sous les yeux).
+  function composer(essai = null, doux = false, pose = null) {
     if (essai) {
       const jl = app.jourDeLigne(essai.jour);
       const base = app.elementsDe(ligne, essai.jour);
@@ -175,9 +177,10 @@ export function creerEtabli(app) {
     }
     const elements = app.elementsDe(ligne);
     const vase = app.vaseDe(ligne) || (elements.length ? vaseProvisoire(ligne) : null);
-    api.composer({ ligne, vase, elements });
+    api.composer({ ligne, vase, elements, pose });
     cadrer(doux);
   }
+  const quoiDeNeuf = (jl, o) => ({ nouveaux: jl === 1 ? [] : app.elementsDuChoix(ligne, jl, { espece: o.espece, couleur: o.couleur, hex: o.hex }), vase: jl === 1 });
 
   // ---------- En-tête, étiquettes, statut, barre ----------
   function dessinerEntete() {
@@ -422,6 +425,11 @@ export function creerEtabli(app) {
       return;
     }
     const { vase, elements, cle } = compositionDe(l);
+    const ranger = (url) => {
+      miniatures.set(l, { cle, url });
+      majCaseVitrine(l);
+      setTimeout(rendreMiniatureSuivante, 40);
+    };
     let url = null;
     if (vase) {
       try {
@@ -430,9 +438,9 @@ export function creerEtabli(app) {
         console.warn('petite vitrine : rendu impossible', l, e);
       }
     }
-    miniatures.set(l, { cle, url });
-    majCaseVitrine(l);
-    setTimeout(rendreMiniatureSuivante, 40);
+    // Ligne du peintre : la toile en miniature arrive quand elle est peinte.
+    if (typeof url?.then === 'function') url.then(ranger, () => ranger(null));
+    else ranger(url);
   }
 
   // ---------- Carnet : les onglets des 4 semaines, sur la tranche ----------
@@ -970,7 +978,7 @@ export function creerEtabli(app) {
     vides.delete(jour);
     app.sauver();
     if (leger) return poserLeger(jour, o, etaitComplet);
-    composer(null, true); // même disposition, sans le repère ; la vue se recentre en douceur
+    composer(null, true, quoiDeNeuf(app.jourDeLigne(jour), o)); // même disposition, sans le repère ; la vue se recentre en douceur
     feuille.actuel = essai;
     feuille.enEssai = false;
     feuille.vue = 'fiche';
@@ -989,11 +997,11 @@ export function creerEtabli(app) {
     el('etabli-feuille').hidden = true;
     masquerToast();
     masquerPose();
-    composer(null, true); // même disposition, sans le repère ; la vue glisse vers le repos (sans le bouton du jour)
+    const jl = app.jourDeLigne(jour);
+    composer(null, true, quoiDeNeuf(jl, o)); // même disposition, sans le repère ; la vue glisse vers le repos (sans le bouton du jour)
     dessinerEtiquettes();
     dessinerVitrine();
     majBarre();
-    const jl = app.jourDeLigne(jour);
     const complet = !etaitComplet && app.ligneComplete(ligne) && jl >= 2;
     finirMoment();
     if (reduit) {
@@ -1003,6 +1011,17 @@ export function creerEtabli(app) {
     }
     moment = true;
     racine.classList.add('moment');
+    const geste = api.geste?.();
+    if (geste) {
+      // Atelier du peintre : l'interface reste effacée le temps que la fleur se peigne (un toucher termine tout de suite).
+      const mien = ++numeroMoment;
+      geste.then(() => {
+        if (mien !== numeroMoment || !moment) return;
+        finirMoment();
+        if (visible) montrerPose(jour);
+      });
+      return;
+    }
     api.tourner({ amplitude: TOUR_MOMENT, duree: DUREE_MOMENT });
     if (jl >= 2) setTimeout(() => visible && api.etinceler(app.elementsDuChoix(ligne, jl, { espece: o.espece, couleur: o.couleur, hex: o.hex })), 250);
     if (complet) setTimeout(() => visible && api.celebrer(), 900);

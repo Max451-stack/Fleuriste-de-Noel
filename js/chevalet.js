@@ -2,7 +2,8 @@
 //   1. le MODÈLE : le vase et le bouquet en laine, seuls (ni îlot ni maison), rendus hors écran avec une caméra fixe, en
 //      quatre passes comme dans Blender (couleur propre, lumière, normales vues par la caméra, pièces) ;
 //   2. le PEINTRE (js/peintre.js, dans un « ouvrier » pour ne pas figer la page) pose ses touches d'après ces passes ;
-//   3. la toile s'affiche dans la zone libre de l'écran, à la place de la scène.
+//   3. la toile s'affiche dans la zone libre de l'écran, à la place de la scène ; après une pose, la nouvelle fleur se peint
+//      sous les yeux (le geste) ; en petit, elle va dans la petite vitrine et dans la vitrine de la maison.
 // Cadrage fixe : la même toile reçoit chaque jour sa nouvelle fleur. La graine vient du vase choisi (le choix qui commence
 // la toile) : toile identique à chaque rechargement, et le mur ne bouge pas quand une fleur arrive.
 
@@ -13,7 +14,8 @@ import { construireBouquet } from './bouquet.js';
 import { couleursVase } from './reglages.js';
 import { DECOR, DAHLIA } from './palettes.js';
 import { creerAleatoire } from './aleatoire.js';
-import { peindre, tailleToile, PASSES_L, PASSES_H } from './peintre.js';
+import { rangElement } from './composition.js';
+import { peindre, preparerGeste, rejouer, tailleToile, PASSES_L, PASSES_H } from './peintre.js';
 
 // Caméra, soleil et ciel retrouvés sur les passes de référence (references/peintre/jours) : silhouette du vase à 2 pixels
 // près, lumière à 1 % près. Repère du site (Y en haut, le vase posé à 0,03).
@@ -209,11 +211,13 @@ function creerPasses(renderer, verts) {
     let n = 0;
     const vase = [];
     const noms = []; // pour les essais
+    const neufs = new Set(); // pièces qui viennent d'être choisies (le geste)
     scene.traverse((o) => {
       if (!o.isMesh) return;
       const id = ++n;
       noms[id] = `${o.name || (o.userData.tigeLaine ? 'tige' : '?')}|#${o.material.color?.getHexString() || '?'}`;
       if (o === vaseCorps) vase.push(id);
+      if (o.userData.neuf) neufs.add(id);
       const m = matierePasse(o.material, Boolean(o.geometry.attributes.color));
       o.material = m;
       o.onBeforeRender = (_r, _s, _c, _g, mat) => {
@@ -281,7 +285,12 @@ function creerPasses(renderer, verts) {
       return r;
     });
     for (let i = 0; i < L * H; i++) id[i] = normales[4 * i + 2] | (normales[4 * i + 3] << 8);
-    return { l: L, h: H, albedo, lumiere, normales, id, vase, noms, pied: PIED };
+    let neuf = null; // pour le geste : 0 le fond, 1 une pièce déjà là, 2 une nouvelle pièce
+    if (neufs.size) {
+      neuf = new Uint8Array(L * H);
+      for (let i = 0; i < L * H; i++) if (albedo[4 * i + 3]) neuf[i] = neufs.has(id[i]) ? 2 : 1;
+    }
+    return { l: L, h: H, albedo, lumiere, normales, id, vase, noms, neuf, pied: PIED };
   };
 }
 
@@ -291,13 +300,18 @@ const empreinte = (texte) => {
   for (let i = 0; i < texte.length; i++) h = Math.imul(h ^ texte.charCodeAt(i), 16777619);
   return h >>> 0;
 };
+// Le geste (après la pose) : la fleur s'efface en fondu, puis ses touches reviennent, couche après couche.
+const FONDU = 450; // ms
+const DUREE_GESTE = 3200; // ms
+const PART_COUCHE = [0.2, 0.22, 0.22, 0.2, 0.16]; // part du temps de chaque couche (grosses touches d'abord)
 
 export function creerChevalet({ renderer, laine, reglages, calme = false, debug = false }) {
   const rendrePasses = creerPasses(renderer, () => laine().verts());
+  const P = new URLSearchParams(location.search);
   // ?toile=0.75 : toile plus petite (essais de vitesse ; tout suit, touches comprises).
-  const ech = Math.min(1, Math.max(0.3, Number(new URLSearchParams(location.search).get('toile')) || 1));
+  const ech = Math.min(1, Math.max(0.3, Number(P.get('toile')) || 1));
   // ?teinte=1 : variante d'essai (une couleur vive garde sa teinte en plein soleil au lieu de tirer vers le jaune).
-  const teinte = Math.min(1, Math.max(0, Number(new URLSearchParams(location.search).get('teinte')) || 0));
+  const teinte = Math.min(1, Math.max(0, Number(P.get('teinte')) || 0));
   const L = Math.round(PASSES_L * ech);
   const H = Math.round(PASSES_H * ech);
   const taille = tailleToile(L, H);
@@ -309,28 +323,58 @@ export function creerChevalet({ renderer, laine, reglages, calme = false, debug 
   el.hidden = true;
   el.setAttribute('role', 'img');
   el.setAttribute('aria-label', 'Le bouquet de la semaine, peint sur une toile');
-  const canevas = document.createElement('canvas');
-  canevas.width = taille.W;
-  canevas.height = taille.H;
+  const creerCanevas = () => {
+    const c = document.createElement('canvas');
+    c.width = taille.W;
+    c.height = taille.H;
+    return c;
+  };
+  const canevas = creerCanevas();
   const ctx = canevas.getContext('2d');
   ctx.fillStyle = 'rgb(233, 220, 194)'; // fond d'impression crème
   ctx.fillRect(0, 0, taille.W, taille.H);
+  // Le voile : la toile d'avant, qui s'efface en fondu au début du geste.
+  const voile = creerCanevas();
+  voile.className = 'toile-voile';
+  voile.hidden = true;
   const attente = document.createElement('span');
   attente.className = 'toile-attente';
   attente.textContent = 'Le peintre prépare ses couleurs…';
   attente.hidden = true;
-  el.append(canevas, attente);
+  el.append(canevas, voile, attente);
   document.querySelector('.couche.papier').after(el);
   let badge = null;
+  const lignesBadge = ['', ''];
   if (debug) {
     badge = document.createElement('div');
     badge.className = 'toile-temps';
     badge.hidden = true;
     document.body.appendChild(badge);
   }
+  function ecrireBadge(i, texte) {
+    if (!badge) return;
+    lignesBadge[i] = texte;
+    badge.textContent = lignesBadge.filter(Boolean).join('\n');
+    badge.hidden = el.hidden;
+  }
+
+  // ---------- Les compositions ----------
+  // Une composition { ligne, vase, elements, nouveaux, vaseNouveau } : les éléments dans l'ordre des jours (la même toile
+  // quel que soit l'ordre des choix) ; nouveaux (et vaseNouveau) : ce qui vient d'être choisi, pour le geste.
+  function normaliser({ ligne, vase = null, elements = [], nouveaux = [], vaseNouveau = false }) {
+    const cles = new Set(nouveaux.map((e) => JSON.stringify(e)));
+    const tous = vase ? [...elements].sort((a, b) => rangElement(a) - rangElement(b)) : [];
+    const c = { ligne, vase, elements: tous, vaseNouveau: Boolean(vase && vaseNouveau), nouveaux: tous.filter((e) => cles.has(JSON.stringify(e))) };
+    c.cle = JSON.stringify([ligne, vase, tous]);
+    c.neuf = c.vaseNouveau ? 'vase' : c.nouveaux.map(rangElement).join();
+    return c;
+  }
+  const cleDe = (c, sans) => (sans ? `${c.cle}|sans ${c.neuf}` : c.cle);
+  const graineDe = (c) => empreinte(`${c.ligne}|${c.vase || ''}`);
 
   // ---------- Le modèle ----------
-  function construireModele({ ligne, vase, elements }) {
+  // sans : le modèle sans ce qui vient d'être choisi (les autres pièces à leur place définitive).
+  function construireModele({ ligne, vase, elements, nouveaux, vaseNouveau }, sans) {
     const d = DAHLIA[ligne];
     const scene = new THREE.Scene();
     const groupe = new THREE.Group();
@@ -353,6 +397,11 @@ export function creerChevalet({ renderer, laine, reglages, calme = false, debug 
         const caches = [];
         b.traverse((o) => { if (!o.visible) caches.push(o); });
         for (const o of caches) o.removeFromParent();
+        const neufs = vaseNouveau ? [housse, b] : b.userData.groupesDe(nouveaux);
+        for (const o of neufs) {
+          if (sans) o.removeFromParent();
+          else o.traverse((m) => { m.userData.neuf = true; });
+        }
       });
       aLiberer.push(v);
     }
@@ -370,9 +419,9 @@ export function creerChevalet({ renderer, laine, reglages, calme = false, debug 
       });
     }
   }
-  function passes(composition) {
+  function passes(c, sans = false) {
     const t0 = performance.now();
-    const { scene, corps, aLiberer } = construireModele(composition);
+    const { scene, corps, aLiberer } = construireModele(c, sans);
     const t1 = performance.now();
     const modele = rendrePasses(scene, corps, L, H);
     liberer([scene, ...aLiberer]);
@@ -382,9 +431,8 @@ export function creerChevalet({ renderer, laine, reglages, calme = false, debug 
 
   // ---------- Le peintre (ouvrier) ----------
   let ouvrier = null;
-  let enCours = null; // composition en train d'être peinte
   let numero = 0;
-  const SANS_OUVRIER = new URLSearchParams(location.search).get('ouvrier') === '0'; // essais : le peintre sur la page
+  const SANS_OUVRIER = P.get('ouvrier') === '0'; // essais : le peintre sur la page
   function appelerOuvrier() {
     if (SANS_OUVRIER) return null;
     try {
@@ -419,67 +467,309 @@ export function creerChevalet({ renderer, laine, reglages, calme = false, debug 
     });
   }
 
-  // ---------- Les toiles ----------
-  const toiles = new Map(); // clé de composition -> ImageData (les dernières)
-  let voulue = null; // composition demandée
-  let montree = ''; // clé de la toile affichée
-  let minuteurAttente = 0;
-  const cleDe = (c) => JSON.stringify([c.ligne, c.vase, c.elements]);
-  const graineDe = (c) => empreinte(`${c.ligne}|${c.vase || ''}`);
-
-  function afficherToile(cle) {
-    ctx.putImageData(toiles.get(cle), 0, 0);
-    montree = cle;
-    clearTimeout(minuteurAttente);
-    attente.hidden = true;
-    el.dataset.prete = '1';
+  // ---------- Les toiles : une à la fois, la plus attendue d'abord ----------
+  // Une toile gardée : { image (ImageData), traits, grain, neuf (classes des pixels), pour (ce qui était nouveau) }.
+  const toiles = new Map();
+  const file = []; // travaux { cle, c, sans, priorite, promesse, ok, non }
+  let enCours = null;
+  // priorite : 2 = à l'écran, 1 = pour le geste qui va venir, 0 = petites images.
+  function obtenir(c, { sans = false, priorite = 0 } = {}) {
+    const cle = cleDe(c, sans);
+    const noter = !sans && Boolean(c.neuf);
+    const t = toiles.get(cle);
+    if (t && (!noter || t.pour === c.neuf)) {
+      toiles.delete(cle);
+      toiles.set(cle, t); // la plus récente
+      return Promise.resolve(t);
+    }
+    const deja = enCours?.cle === cle && (!noter || enCours.c.neuf === c.neuf) ? enCours : file.find((j) => j.cle === cle && (!noter || j.c.neuf === c.neuf));
+    if (deja) {
+      deja.priorite = Math.max(deja.priorite, priorite);
+      deja.petite ||= priorite === 0;
+      return deja.promesse;
+    }
+    const j = { cle, c, sans, priorite, petite: priorite === 0 };
+    j.promesse = new Promise((ok, non) => Object.assign(j, { ok, non }));
+    file.push(j);
+    travailler();
+    return j.promesse;
   }
   async function travailler() {
     if (enCours) return;
-    while (voulue && cleDe(voulue) !== montree) {
-      const c = voulue;
-      const cle = cleDe(c);
-      if (toiles.has(cle)) {
-        afficherToile(cle);
-        break;
-      }
-      enCours = c;
-      delete el.dataset.prete;
-      clearTimeout(minuteurAttente);
-      minuteurAttente = setTimeout(() => { attente.hidden = false; }, 350);
+    while (file.length) {
+      file.sort((a, b) => b.priorite - a.priorite);
+      const j = file.shift();
+      enCours = j;
       try {
-        appelerOuvrier(); // il se charge pendant que le modèle se rend
-        await new Promise((ok) => setTimeout(ok, 30)); // l'écran se met à jour d'abord
-        const t0 = performance.now();
-        const modele = passes(c);
-        const { temps: tm } = modele;
-        delete modele.temps;
-        const t1 = performance.now();
-        const res = await peindreAilleurs(modele, { graine: graineDe(c), teinte });
-        const total = Math.round(performance.now() - t0);
-        toiles.set(cle, new ImageData(res.octets, res.W, res.H));
+        const t = await fabriquer(j);
+        toiles.set(j.cle, t);
         while (toiles.size > TOILES_GARDEES) toiles.delete(toiles.keys().next().value);
-        const nb = res.touches.reduce((s, t) => s + t.touches, 0);
-        const mesure = { cle, total, modele: tm.modele, passes: tm.passes, peinture: res.temps, echange: Math.round(performance.now() - t1) - res.temps.total, touches: res.touches, nb, taille: [res.W, res.H], ouvrier: Boolean(ouvrier) };
-        (window.__toile.mesures ||= []).push(mesure);
-        window.__toile.derniere = mesure;
-        if (badge) {
-          badge.hidden = false;
-          badge.textContent = `toile ${res.W} × ${res.H} : ${total} ms\nmodèle ${tm.modele} · passes ${tm.passes} · peinture ${res.temps.total} ms\n${nb.toLocaleString('fr-FR')} touches`;
-        }
-        enCours = null;
-        if (voulue && cleDe(voulue) === cle) afficherToile(cle);
+        j.ok(t);
       } catch (e) {
-        enCours = null;
-        clearTimeout(minuteurAttente);
-        attente.hidden = true;
-        console.warn('atelier du peintre : toile impossible', e);
-        quandEchec?.(e);
-        return;
+        j.non(e);
       }
+      enCours = null;
     }
   }
+  async function fabriquer({ cle, c, sans }) {
+    appelerOuvrier(); // il se charge pendant que le modèle se rend
+    await new Promise((ok) => setTimeout(ok, 30)); // l'écran se met à jour d'abord
+    const noter = !sans && Boolean(c.neuf);
+    const t0 = performance.now();
+    const modele = passes(c, sans);
+    const tm = modele.temps;
+    const t1 = performance.now();
+    const res = await peindreAilleurs(modele, { graine: graineDe(c), teinte, noter });
+    const total = Math.round(performance.now() - t0);
+    const nb = res.touches.reduce((s, t) => s + t.touches, 0);
+    const mesure = { cle, sans, total, modele: tm.modele, passes: tm.passes, peinture: res.temps, echange: Math.round(performance.now() - t1) - res.temps.total, touches: res.touches, nb, taille: [res.W, res.H], ouvrier: Boolean(ouvrier) };
+    window.__toile.mesures.push(mesure);
+    if (!sans) {
+      window.__toile.derniere = mesure;
+      ecrireBadge(0, `toile ${res.W} × ${res.H} : ${total} ms\nmodèle ${tm.modele} · passes ${tm.passes} · peinture ${res.temps.total} ms\n${nb.toLocaleString('fr-FR')} touches`);
+    }
+    return { image: new ImageData(res.octets, res.W, res.H), traits: res.traits, grain: res.grain, neuf: noter ? modele.neuf : null, pour: noter ? c.neuf : '' };
+  }
+
+  // ---------- L'affichage ----------
+  let voulue = null; // composition demandée
+  let montree = ''; // clé de la toile affichée
+  let minuteurAttente = 0;
   let quandEchec = null;
+  function attendre(oui) {
+    clearTimeout(minuteurAttente);
+    if (oui) minuteurAttente = setTimeout(() => { attente.hidden = false; }, 350);
+    else attente.hidden = true;
+  }
+  function poserToile(t, cle) {
+    ctx.putImageData(t.image, 0, 0);
+    montree = cle;
+    attendre(false);
+    el.dataset.prete = '1';
+  }
+  function echouer(e) {
+    attendre(false);
+    console.warn('atelier du peintre : toile impossible', e);
+    quandEchec?.(e);
+  }
+  async function afficherVoulue(c) {
+    if (toiles.has(c.cle)) poserToile(toiles.get(c.cle), c.cle);
+    else {
+      delete el.dataset.prete;
+      attendre(true);
+    }
+    try {
+      const t = await obtenir(c, { priorite: 2 });
+      if (voulue !== c) return;
+      if (montree !== c.cle) poserToile(t, c.cle);
+      // Un essai : le peintre prépare aussi la même toile sans la nouvelle fleur, pour le geste qui suivra peut-être.
+      if (c.neuf && !calme) {
+        setTimeout(() => {
+          if (voulue === c) obtenir(c, { sans: true, priorite: 1 }).then(() => voulue === c && preparerJeu(c)).catch(() => {});
+        }, 120);
+      }
+    } catch (e) {
+      if (voulue === c) echouer(e);
+    }
+  }
+
+  // ---------- Le geste ----------
+  let jeuPret = null; // { cle, neuf, g }
+  let geste = null; // { promesse, finir }
+  function preparerJeu(c) {
+    if (jeuPret?.cle === c.cle && jeuPret.neuf === c.neuf) return jeuPret.g;
+    const avec = toiles.get(c.cle);
+    const sans = toiles.get(cleDe(c, true));
+    if (!avec?.traits || avec.pour !== c.neuf || !sans) return null;
+    const g = preparerGeste({ ...taille, l: L, sans: sans.image.data, avec: avec.image.data, neuf: avec.neuf, traits: avec.traits, grain: avec.grain });
+    jeuPret = { cle: c.cle, neuf: c.neuf, g };
+    return g;
+  }
+  function lancerGeste(c) {
+    const moi = { termine: false, raf: 0 };
+    moi.promesse = new Promise((ok) => { moi.ok = ok; });
+    moi.finir = () => {
+      if (moi.termine) return;
+      moi.termine = true;
+      cancelAnimationFrame(moi.raf);
+      clearTimeout(moi.minuteur);
+      window.removeEventListener('pointerdown', moi.finir, true);
+      voile.hidden = true;
+      if (geste === moi) geste = null;
+      jeuPret = null; // ses pixels ont servi
+      if (voulue === c) {
+        if (toiles.has(c.cle)) poserToile(toiles.get(c.cle), c.cle);
+        else afficherVoulue(c);
+      }
+      moi.ok();
+    };
+    geste = moi;
+    window.addEventListener('pointerdown', moi.finir, true); // un toucher termine tout de suite
+    (async () => {
+      try {
+        if (!toiles.has(c.cle)) attendre(true);
+        await Promise.all([obtenir(c, { priorite: 2 }), obtenir(c, { sans: true, priorite: 2 })]);
+        if (moi.termine) return;
+        attendre(false);
+        const g = preparerJeu(c);
+        if (g) jouer(g, c, moi);
+        else moi.finir();
+      } catch (e) {
+        const demandee = voulue === c;
+        moi.finir();
+        if (demandee) echouer(e);
+      }
+    })();
+  }
+  function jouer(g, c, moi) {
+    const image = new ImageData(g.image, g.W, g.H);
+    voile.getContext('2d').drawImage(canevas, 0, 0);
+    voile.style.transition = 'none';
+    voile.style.opacity = '1';
+    voile.hidden = false;
+    ctx.putImageData(image, 0, 0);
+    montree = '';
+    delete el.dataset.prete;
+    // Le temps de chaque couche présente.
+    let total = 0;
+    for (const p of g.paliers) total += PART_COUCHE[p.couche];
+    let t = 0;
+    for (const p of g.paliers) {
+      p.t0 = t;
+      t += PART_COUCHE[p.couche] / total;
+      p.t1 = t;
+    }
+    const combien = (s) => {
+      for (let i = g.paliers.length - 1; i >= 0; i--) {
+        const p = g.paliers[i];
+        if (s >= p.t0) return p.de + Math.floor((p.a - p.de) * Math.min(1, (s - p.t0) / (p.t1 - p.t0)));
+      }
+      return 0;
+    };
+    let fait = 0;
+    let depart = 0;
+    let avant = 0;
+    let images = 0;
+    let pire = 0;
+    let lentes = 0;
+    const pas = (maintenant) => {
+      if (moi.termine) return;
+      if (!depart) {
+        depart = maintenant;
+        voile.style.transition = `opacity ${FONDU}ms ease`;
+        voile.style.opacity = '0';
+      } else {
+        images++;
+        const d = maintenant - avant;
+        pire = Math.max(pire, d);
+        if (d > 34) lentes++;
+      }
+      avant = maintenant;
+      const s = (maintenant - depart - FONDU * 0.9) / DUREE_GESTE;
+      const cible = s <= 0 ? 0 : combien(Math.min(1, s));
+      if (cible > fait) {
+        rejouer(g, fait, cible);
+        fait = cible;
+        ctx.putImageData(image, 0, 0, ...g.cadre);
+      }
+      if (s >= 1) {
+        const duree = maintenant - depart;
+        const m = { ips: Math.round((images * 1000) / duree), pire: Math.round(pire), lentes, duree: Math.round(duree), touches: g.ordre.length, cadre: g.cadre };
+        window.__toile.geste = m;
+        ecrireBadge(1, `geste : ${m.ips} i/s · pire image ${m.pire} ms · ${m.touches.toLocaleString('fr-FR')} touches`);
+        // La toile finale : un dernier fondu, imperceptible (quelques touches fines ont été laissées de côté).
+        voile.getContext('2d').drawImage(canevas, 0, 0);
+        voile.style.transition = 'none';
+        voile.style.opacity = '1';
+        ctx.putImageData(toiles.get(c.cle).image, 0, 0);
+        moi.raf = requestAnimationFrame(() => {
+          voile.style.transition = `opacity ${FONDU / 2}ms ease`;
+          voile.style.opacity = '0';
+          moi.minuteur = setTimeout(moi.finir, FONDU / 2);
+        });
+        return;
+      }
+      moi.raf = requestAnimationFrame(pas);
+    };
+    moi.raf = requestAnimationFrame(pas);
+  }
+
+  // ---------- Les petites images ----------
+  // La toile réduite (deux réductions successives : plus net qu'une seule).
+  const brouillon = creerCanevas();
+  function reduite(t, l, h) {
+    brouillon.getContext('2d').putImageData(t.image, 0, 0);
+    let source = brouillon;
+    let sl = taille.W;
+    let sh = taille.H;
+    while (sl > l * 2) {
+      const c = document.createElement('canvas');
+      c.width = Math.round(sl / 2);
+      c.height = Math.round(sh / 2);
+      const g = c.getContext('2d');
+      g.imageSmoothingQuality = 'high';
+      g.drawImage(source, 0, 0, sl, sh, 0, 0, c.width, c.height);
+      source = c;
+      sl = c.width;
+      sh = c.height;
+    }
+    const c = document.createElement('canvas');
+    c.width = l;
+    c.height = h;
+    const g = c.getContext('2d');
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(source, 0, 0, sl, sh, 0, 0, l, h);
+    return c;
+  }
+  const petites = new Map(); // clé -> dataURL
+  async function petite(composition, cle, dessiner) {
+    const c = normaliser(composition);
+    const k = `${c.cle}|${cle}`;
+    if (petites.has(k)) return petites.get(k);
+    try {
+      const t = await obtenir(c);
+      const url = dessiner(t).toDataURL('image/png');
+      petites.set(k, url);
+      return url;
+    } catch (e) {
+      console.warn('atelier du peintre : petite image impossible', e);
+      return null;
+    }
+  }
+  // Miniature (petite vitrine, vitrine de la maison) : la toile dans une baguette de bois clair, posée au bas de l'image.
+  // nuit : dans la vitrine de la maison, la lumière chaude éclaircit tout ; la toile y est assombrie d'avance.
+  function miniature(composition, l, h, { nuit = false } = {}) {
+    return petite(composition, `miniature ${l}x${h} ${nuit}`, (t) => {
+      const bord = Math.max(2, Math.round(l * 0.035));
+      const hh = Math.min(Math.round(h * 0.82), Math.floor(((l - 4 * bord) * taille.H) / taille.W));
+      const ll = Math.round((hh * taille.W) / taille.H);
+      const x = Math.round((l - ll) / 2);
+      const y = h - hh - bord - 1;
+      const c = document.createElement('canvas');
+      c.width = l;
+      c.height = h;
+      const g = c.getContext('2d');
+      const b = g.createLinearGradient(x - bord, y - bord, x + ll + bord, y + hh + bord);
+      b.addColorStop(0, '#E0B983');
+      b.addColorStop(0.5, '#C2925A');
+      b.addColorStop(1, '#8F6338');
+      g.fillStyle = b;
+      g.fillRect(x - bord, y - bord, ll + 2 * bord, hh + 2 * bord);
+      g.fillStyle = 'rgba(60, 35, 18, 0.55)';
+      g.fillRect(x - 1, y - 1, ll + 2, hh + 2);
+      g.drawImage(reduite(t, ll, hh), x, y);
+      if (nuit) {
+        g.globalCompositeOperation = 'multiply';
+        g.fillStyle = '#E6DBDA';
+        g.fillRect(x, y, ll, hh);
+        g.fillStyle = '#A98C74';
+        for (const [bx, by, bl, bh] of [[x - bord, y - bord, ll + 2 * bord, bord], [x - bord, y + hh, ll + 2 * bord, bord], [x - bord, y, bord, hh], [x + ll, y, bord, hh]]) g.fillRect(bx, by, bl, bh);
+      }
+      return c;
+    });
+  }
+  // La toile seule (le petit chevalet de la vitrine de la maison).
+  const tableau = (composition, l) => petite(composition, `tableau ${l}`, (t) => reduite(t, l, Math.round((l * taille.H) / taille.W)));
 
   // ---------- Placement ----------
   // La toile entière tient dans la zone donnée (pixels de la fenêtre), avec une petite marge sur les côtés.
@@ -490,36 +780,50 @@ export function creerChevalet({ renderer, laine, reglages, calme = false, debug 
     el.classList.toggle('doux', doux && !calme);
     el.style.width = `${(taille.W * k).toFixed(1)}px`;
     el.style.height = `${(taille.H * k).toFixed(1)}px`;
-    el.style.left = `${((gauche + droite) / 2 - (taille.W * k) / 2).toFixed(1)}px`;
-    el.style.top = `${((haut + bas) / 2 - (taille.H * k) / 2).toFixed(1)}px`;
+    el.style.translate = `${((gauche + droite) / 2 - (taille.W * k) / 2).toFixed(1)}px ${((haut + bas) / 2 - (taille.H * k) / 2).toFixed(1)}px`;
   }
 
   const chevalet = {
-    // Demande la toile d'une composition { ligne, vase, elements } ; l'ancienne reste affichée pendant que le peintre
-    // travaille (la toile d'une composition déjà peinte revient tout de suite).
-    montrer(composition, siEchec = null) {
-      voulue = { ligne: composition.ligne, vase: composition.vase || null, elements: composition.vase ? [...composition.elements] : [] };
-      quandEchec = siEchec;
+    // Demande la toile d'une composition { ligne, vase, elements, nouveaux, vaseNouveau } ; l'ancienne reste affichée pendant
+    // que le peintre travaille (la toile d'une composition déjà peinte revient tout de suite). pose : ce qui est nouveau vient
+    // d'être posé, il se peint sous les yeux (le geste ; jamais en mode calme).
+    montrer(composition, { pose = false, siEchec = null } = {}) {
+      geste?.finir();
+      const c = normaliser(composition);
+      // Les toiles attendues pour un essai abandonné ne sont plus voulues.
+      for (let i = file.length - 1; i >= 0; i--) {
+        if (file[i].priorite === 0 || file[i].c.cle === c.cle) continue;
+        if (file[i].petite) file[i].priorite = 0; // une petite image l'attend toujours
+        else file.splice(i, 1)[0].non(new Error('abandonnée'));
+      }
       // Une autre semaine, ou la toute première toile : on repart d'une toile apprêtée plutôt que d'une autre toile.
-      if (montree && JSON.parse(montree)[0] !== voulue.ligne) {
+      if (voulue && voulue.ligne !== c.ligne) {
         ctx.fillRect(0, 0, taille.W, taille.H);
         montree = '';
       }
-      if (toiles.has(cleDe(voulue))) afficherToile(cleDe(voulue));
-      else travailler();
+      voulue = c;
+      quandEchec = siEchec;
+      if (pose && c.neuf && !calme) lancerGeste(c);
+      else afficherVoulue(c);
     },
+    // Le geste en cours : une promesse, tenue quand la fleur est peinte (ou qu'un toucher l'a terminé) ; sinon null.
+    get geste() { return geste?.promesse || null; },
+    finirGeste: () => geste?.finir(),
     afficher(visible) {
+      if (!visible) geste?.finir();
       el.hidden = !visible;
       if (badge) badge.hidden = !visible || !badge.textContent;
     },
     placer,
+    miniature,
+    tableau,
     // La semaine du peintre est commencée : l'ouvrier s'installe et s'échauffe pendant qu'on regarde la maison.
     preparer() {
       appelerOuvrier()?.postMessage({ echauffement: true });
     },
-    passes, // pour les essais (captures des passes)
-    get prete() { return Boolean(voulue) && montree === cleDe(voulue); },
+    get prete() { return Boolean(voulue) && montree === voulue.cle; },
   };
-  window.__toile = { chevalet, canevas, mesures: [], passesCourantes: () => passes(voulue) }; // pour les essais (captures)
+  // Pour les essais (captures, mesures).
+  window.__toile = { chevalet, canevas, mesures: [], geste: null, passesCourantes: (sans = false) => passes(voulue, sans), toiles };
   return chevalet;
 }

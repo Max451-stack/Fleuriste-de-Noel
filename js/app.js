@@ -362,6 +362,8 @@ export function demarrerApp(api) {
         apercu: api.apercu,
         apercuBouquet: api.apercuBouquet,
         vitrine: () => ['I', 'II', 'III', 'IV'].map((l) => ({ ligne: l, vase: vaseDe(l), elements: elementsDe(l) })),
+        // Pendant la semaine du peintre, le petit chevalet de la vitrine montre la toile en cours.
+        ...(ligneDe(Math.max(1, aujourdhui)) === 'III' && api.peinte?.('III') && { tableau: () => api.tableau('III', vaseDe('III'), elementsDe('III'), 128) }),
         // Le 24 décembre, toute la maison est allumée : les fenêtres passées brillent autant que d'habitude le jour du jour.
         ...(aujourdhui >= 24 && { lumierePassee: 0.95 }),
         // Réglages d'essai (planches) : taille des fleurs des jardinières, lumière des fenêtres passées.
@@ -416,8 +418,8 @@ export function demarrerApp(api) {
 
   // ---------- Scène : bouquet d'une ligne ----------
 
-  function poserScene(ligne, { saufJour = 0, nouveaux = [], animerVase = false } = {}) {
-    api.composer({ ligne, vase: vaseDe(ligne), elements: elementsDe(ligne, saufJour), nouveaux, animerVase });
+  function poserScene(ligne, { saufJour = 0, nouveaux = [], animerVase = false, pose = null } = {}) {
+    api.composer({ ligne, vase: vaseDe(ligne), elements: elementsDe(ligne, saufJour), nouveaux, animerVase, pose });
   }
 
   function voirLigne(ligne) {
@@ -522,10 +524,11 @@ export function demarrerApp(api) {
     choix[jour] = { espece: option.espece, couleur: option.couleur, surprise: false };
     sauver(choix);
     if (jl === 1) {
-      poserScene(ligne, { animerVase: true });
+      poserScene(ligne, { animerVase: true, pose: { nouveaux: [], vase: true } });
     } else {
       // Le générateur recalcule la composition : le nouvel élément se pose, les autres se décalent.
-      api.composer({ ligne, vase: vaseDe(ligne), elements: elementsDe(ligne, jour), nouveaux: elementsDuChoix(ligne, jl, optionComplete(ligne, choix[jour])), animerVase: false });
+      const nouveaux = elementsDuChoix(ligne, jl, optionComplete(ligne, choix[jour]));
+      api.composer({ ligne, vase: vaseDe(ligne), elements: elementsDe(ligne, jour), nouveaux, animerVase: false, pose: { nouveaux, vase: false } });
     }
     afficherFiche(jour);
     if (ligneComplete(ligne) && jl >= 2) setTimeout(() => vue === 'tiroir' && api.celebrer(), 1500);

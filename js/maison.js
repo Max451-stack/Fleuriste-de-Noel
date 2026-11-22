@@ -460,7 +460,7 @@ const xColonne = (c) => -DIM.largeur / 2 + (c + 0.5) * LARGEUR_COLONNE;
 
 // ---------- Construction ----------
 
-export function construireMaison({ etats = etatsDemo(8), graine = 7, ferme = false, lapin = 1, chevalet = null, pancarte = 'mot', myosotisSurprise = false, fleursApercu = false, echelleFleur = 1, lumierePassee = 0.62 } = {}) {
+export function construireMaison({ etats = etatsDemo(8), graine = 7, ferme = false, lapin = 1, chevalet = null, pancarte = 'mot', myosotisSurprise = false, fleursApercu = false, echelleFleur = 1, lumierePassee = 0.62, tableau = null } = {}) {
   const rng = creerAleatoire(graine);
   const groupe = new THREE.Group();
   const scintillants = [];
@@ -703,7 +703,9 @@ export function construireMaison({ etats = etatsDemo(8), graine = 7, ferme = fal
   const bouquets = vitrinePanneaux.length ? bouquetsVitrine(vitrinePanneaux) : null;
   if (bouquets) groupe.add(bouquets.mesh);
   if (oiseau) groupe.add(oiseau);
-  for (const t of toiles) groupe.add(toileMesh(...t));
+  // Le chevalet : la toile jaune, ou (semaine du peintre, `tableau`) la toile en cours, posée plus tard par l'accueil.
+  const tableaux = toiles.map((t) => (tableau ? tableauMesh(...t) : toileMesh(...t)));
+  groupe.add(...tableaux);
   const varLapin = lapin ? VARIANTES_LAPIN[lapin] : null;
   const lapinGroupe = varLapin ? (ferme ? construireLapin({ ...varLapin, ...LAPIN_ASSIS }, { pose: 'assis' }) : construireLapin(varLapin)) : null;
   if (lapinGroupe) groupe.add(lapinGroupe);
@@ -715,6 +717,7 @@ export function construireMaison({ etats = etatsDemo(8), graine = 7, ferme = fal
     // Fleurs des jardinières à remplir : liste des { jour, espece, couleur, role, ligne } et poser(jour, image).
     fleurs: fleurs ? { liste: panneaux.map((p) => p.info), poser: fleurs.poser } : null,
     // Vitrine : zone de toucher (centre, demi-tailles), cadre de la scène finale, bouquets à remplir (liste des lignes, poser(i, image)).
+    tableau: tableau && tableaux.length ? { poser: (image) => tableaux.forEach((m) => m.userData.poser(image)) } : null,
     vitrine: { ...vitrine, bouquets: bouquets ? { liste: vitrinePanneaux.map((p) => ({ i: p.i, ligne: p.ligne })), poser: bouquets.poser } : null },
     animer(dt) {
       oiseau?.userData.animer(dt);
@@ -1612,9 +1615,31 @@ function toileMesh(x, y, z, e = 1, ombre = false) {
   m.rotation.x = -0.12;
   return m;
 }
-function materiauToile(ombre) {
+// Semaine du peintre : sur le chevalet, la toile en cours (en hauteur), apprêtée en attendant son image.
+function tableauMesh(x, y, z, e = 1) {
+  const l = 0.1 * e;
+  const hh = 0.127 * e;
+  const cv = document.createElement('canvas');
+  cv.width = 128;
+  cv.height = 163;
+  const ctx = cv.getContext('2d');
+  ctx.fillStyle = '#E9DCC2';
+  ctx.fillRect(0, 0, 128, 163);
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const m = new THREE.Mesh(fusionner([preparer(new THREE.PlaneGeometry(l, hh), '#FFFFFF', { uv: true })]), materiauToile(false, tex));
+  m.name = 'tableau';
+  m.position.set(x, y + 0.22 * e * 0.42 + hh / 2 + 0.004, z + 0.012 * e);
+  m.rotation.x = -0.12;
+  m.userData.poser = (image) => {
+    ctx.drawImage(image, 0, 0, 128, 163);
+    tex.needsUpdate = true;
+  };
+  return m;
+}
+function materiauToile(ombre, carte = toileJaune()) {
   return new THREE.ShaderMaterial({
-    uniforms: { ...UN, uCarte: { value: toileJaune() }, uOmbreChinoise: { value: ombre ? 1 : 0 } },
+    uniforms: { ...UN, uCarte: { value: carte }, uOmbreChinoise: { value: ombre ? 1 : 0 } },
     vertexShader: NUIT_VERT,
     defines: { AVEC_UV: '' },
     fragmentShader: /* glsl */ `

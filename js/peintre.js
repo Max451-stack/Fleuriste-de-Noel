@@ -233,9 +233,90 @@ function flouFin(src, l, h, frac, canaux, bords) {
   return A;
 }
 
+// ------------------------------------------------------------------------------------------------ une touche
+// Étendue d'un trait (l'union de disques de rayon r posés le long de ses points), ligne par ligne : mini[k] à maxi[k] pour
+// la ligne base + k. Partagée par la peinture et par le geste, qui rejoue les mêmes touches.
+const RANGS = 512;
+const mini = new Int32Array(RANGS);
+const maxi = new Int32Array(RANGS);
+let base = 0;
+let nbRangs = 0;
+function etendre(pts, o, n, dx, dy, r, ecart) {
+  let ya = Infinity;
+  let yb = -Infinity;
+  for (let i = 0; i < n; i++) {
+    const y = pts[o + 2 * i + 1] + dy;
+    if (y < ya) ya = y;
+    if (y > yb) yb = y;
+  }
+  base = Math.ceil(ya - r);
+  nbRangs = Math.max(0, Math.min(RANGS, Math.floor(yb + r) - base + 1));
+  for (let k = 0; k < nbRangs; k++) {
+    mini[k] = 1e9;
+    maxi[k] = -1e9;
+  }
+  const r2 = r * r;
+  const dernier = base + nbRangs - 1;
+  for (let i = 0; i < n; i++) {
+    const px = pts[o + 2 * i] + dx;
+    const py = pts[o + 2 * i + 1] + dy;
+    const ex = i + 1 < n ? pts[o + 2 * i + 2] + dx - px : 0;
+    const ey = i + 1 < n ? pts[o + 2 * i + 3] + dy - py : 0;
+    // Des disques assez serrés pour que le bord du trait soit continu.
+    const nq = Math.max(1, Math.ceil(Math.sqrt(ex * ex + ey * ey) / ecart));
+    for (let q = 0; q < nq; q++) {
+      const cx = px + (ex * q) / nq;
+      const cy = py + (ey * q) / nq;
+      const a = Math.ceil(cy - r);
+      const b = Math.min(Math.floor(cy + r), dernier);
+      for (let y = a, k = a - base, v = a - cy; y <= b; y++, k++, v++) {
+        const d = Math.sqrt(r2 - v * v);
+        const g = ((cx - d + 4097) | 0) - 4096; // arrondi vers le haut
+        const dr = ((cx + d + 4096) | 0) - 4096; // vers le bas
+        if (g < mini[k]) mini[k] = g;
+        if (dr > maxi[k]) maxi[k] = dr;
+      }
+    }
+  }
+}
+const ECART = 0.6; // disques d'une touche (fraction du rayon)
+const ECART_POILS = 0.9; // les poils du pinceau, fins, se contentent de moins
+const largeurPoils = (r) => Math.max(1, Math.floor(r * 0.35));
+
+// Les touches d'une toile, dans l'ordre (pour les rejouer : le geste).
+function creerCarnet() {
+  let pts = new Float32Array(1 << 19);
+  let np = 0;
+  const debut = [];
+  const rayon = [];
+  const decal = [];
+  const couleurs = [];
+  const couche = [];
+  return {
+    noter(p, n, r, sx, sy, c0, c1, c2, quelleCouche) {
+      if (np + 2 * n > pts.length) {
+        const plus = new Float32Array(pts.length * 2);
+        plus.set(pts);
+        pts = plus;
+      }
+      debut.push(np);
+      for (let i = 0; i < 2 * n; i++) pts[np++] = p[i];
+      rayon.push(r);
+      decal.push(sx, sy);
+      couleurs.push(c0, c1, c2);
+      couche.push(quelleCouche);
+    },
+    rendre() {
+      debut.push(np);
+      return { debut: Uint32Array.from(debut), pts: pts.slice(0, np), rayon: Float32Array.from(rayon), decal: Float32Array.from(decal), couleurs: Uint32Array.from(couleurs), couche: Uint8Array.from(couche) };
+    },
+  };
+}
+
 // ------------------------------------------------------------------------------------------------ la toile
 // Les 5 couches : rayon de la touche, longueur (en pas), écart à partir duquel on repeint, où.
 const COUCHES = [[20, 9, 0.0, 'fond'], [12, 8, 0.03, 'tout'], [6, 6, 0.05, 'pres'], [3.2, 5, 0.06, 'fleurs'], [2.0, 4, 0.07, 'fleurs']];
+const COUCHES_LARGES = 2; // les grosses touches
 const PAS_FOND = 4; // le fond (mur, nappe) est lisse : il est calculé tous les 4 pixels
 export const PASSES_L = 900; // taille des passes du modèle à l'échelle 1 (celle des toiles de référence)
 export const PASSES_H = 1125;
@@ -245,8 +326,8 @@ export const tailleToile = (L, H) => ({ W: L + Math.floor(0.02 * L) + Math.floor
 // modele : { l, h, albedo, lumiere, normales (RGBA, 8 bits), id (Uint16, 1 par pixel), vase (identifiants du corps du
 // vase), pied (fraction de la hauteur des passes où se pose le vase, pour la table sans vase) }.
 // reglages : { graine, couches (combien, 5 par défaut), teinte (0 : la règle de la référence, une couleur vive tire vers le
-// jaune en plein soleil ; 1 : elle garde sa teinte) }.
-export function peindre(modele, { graine = 3, couches = 5, teinte = 0 } = {}) {
+// jaune en plein soleil ; 1 : elle garde sa teinte), noter (rend aussi les touches et le grain de la toile, pour le geste) }.
+export function peindre(modele, { graine = 3, couches = 5, teinte = 0, noter = false } = {}) {
   const t0 = performance.now();
   const { l, h, albedo, lumiere, normales, id } = modele;
   const ech = l / PASSES_L; // rayons et flous suivent la taille des passes : même toile, en plus petit
@@ -481,49 +562,12 @@ export function peindre(modele, { graine = 3, couches = 5, teinte = 0 } = {}) {
   const pixels = new Uint32Array(N).fill((255 << 24) | (194 << 16) | (220 << 8) | 233);
   const octets = new Uint8ClampedArray(pixels.buffer);
   const epais = new Uint8Array(N).fill(228); // épaisseur de la dernière touche (lumière rasante sur l'empâtement)
-  const rangs = 512;
-  const mini = new Int32Array(rangs);
-  const maxi = new Int32Array(rangs);
+  const carnet = noter ? creerCarnet() : null;
 
-  // Remplit l'union de disques (une touche : ses points et leurs milieux), ligne par ligne.
+  // Remplit un trait, ligne par ligne (ev : épaisseur de peinture ; 0 pour les poils).
   function trait(pts, n, r, couleur, ev) {
-    let ya = Infinity;
-    let yb = -Infinity;
-    for (let i = 0; i < n; i++) {
-      const y = pts[2 * i + 1];
-      if (y < ya) ya = y;
-      if (y > yb) yb = y;
-    }
-    const base = Math.ceil(ya - r);
-    const nb = Math.min(rangs, Math.floor(yb + r) - base + 1);
-    for (let k = 0; k < nb; k++) {
-      mini[k] = 1e9;
-      maxi[k] = -1e9;
-    }
-    const r2 = r * r;
-    const ecart = (ev ? 0.6 : 0.9) * r; // les poils du pinceau, fins, se contentent de moins
-    for (let i = 0; i < n; i++) {
-      const px = pts[2 * i];
-      const py = pts[2 * i + 1];
-      const ex = i + 1 < n ? pts[2 * i + 2] - px : 0;
-      const ey = i + 1 < n ? pts[2 * i + 3] - py : 0;
-      // Des disques assez serrés pour que le bord du trait soit continu.
-      const nq = Math.max(1, Math.ceil(Math.sqrt(ex * ex + ey * ey) / ecart));
-      for (let q = 0; q < nq; q++) {
-        const cx = px + (ex * q) / nq;
-        const cy = py + (ey * q) / nq;
-        const a = Math.ceil(cy - r);
-        const b = Math.min(Math.floor(cy + r), base + nb - 1);
-        for (let y = a, k = a - base, v = a - cy; y <= b; y++, k++, v++) {
-          const d = Math.sqrt(r2 - v * v);
-          const g = ((cx - d + 4097) | 0) - 4096; // arrondi vers le haut
-          const dr = ((cx + d + 4096) | 0) - 4096; // vers le bas
-          if (g < mini[k]) mini[k] = g;
-          if (dr > maxi[k]) maxi[k] = dr;
-        }
-      }
-    }
-    for (let k = 0; k < nb; k++) {
+    etendre(pts, 0, n, 0, 0, r, (ev ? ECART : ECART_POILS) * r);
+    for (let k = 0; k < nbRangs; k++) {
       const y = base + k;
       if (y < 0 || y >= H) continue;
       const g = mini[k] < 0 ? 0 : mini[k];
@@ -589,13 +633,17 @@ export function peindre(modele, { graine = 3, couches = 5, teinte = 0 } = {}) {
       pts[3] = y + Math.sin(ang) * r * 0.8;
       n = 2;
     }
-    trait(pts, n, r, rgba(c, 1), 200 + ((hasard() * 56) | 0));
+    const c0 = rgba(c, 1);
+    trait(pts, n, r, c0, 200 + ((hasard() * 56) | 0));
     // Poils du pinceau : deux traits fins, un peu plus clair et un peu plus sombre, dans la touche.
-    const larg = Math.max(1, Math.floor(r * 0.35));
+    const larg = largeurPoils(r);
     const sx = -Math.sin(ang) * r * 0.45;
     const sy = Math.cos(ang) * r * 0.45;
+    const c1 = rgba(c, 1.08);
+    const c2 = rgba(c, 0.9);
+    carnet?.noter(pts, n, r, sx, sy, c0, c1, c2, coucheEnCours);
     for (let s = 1; s >= -1; s -= 2) {
-      const cc = rgba(c, s > 0 ? 1.08 : 0.9);
+      const cc = s > 0 ? c1 : c2;
       if (larg === 1) fil(pts, n, sx * s, sy * s, cc);
       else {
         for (let i = 0; i < n; i++) {
@@ -618,9 +666,11 @@ export function peindre(modele, { graine = 3, couches = 5, teinte = 0 } = {}) {
   }
 
   const statistiques = [];
+  let coucheEnCours = 0;
   let fd = null;
   for (let n = 0; n < Math.min(couches, COUCHES.length); n++) {
     const tc = performance.now();
+    coucheEnCours = n;
     const [r0, longueur, seuil, ou] = COUCHES[n];
     const r = r0 * ech;
     const sigma = r * 0.6;
@@ -717,6 +767,7 @@ export function peindre(modele, { graine = 3, couches = 5, teinte = 0 } = {}) {
   const tTouches = performance.now();
 
   // --- La toile se voit : trame et lumière rasante (du haut à gauche) sur l'empâtement ---
+  const grain = noter ? new Uint8Array(N) : null;
   {
     const e = flouFin(Float32Array.from(epais), W, H, 0.32, 1, Int32Array.from({ length: 2 * H }, (_, i) => (i % 2 ? W : 0)));
     const tx = Float32Array.from({ length: W }, (_, x) => Math.sin(x * 1.9));
@@ -730,6 +781,7 @@ export function peindre(modele, { graine = 3, couches = 5, teinte = 0 } = {}) {
         const gx = dedans ? e[i] - e[i - 1] : 0;
         const gy = dedans ? e[i] - e[i - W] : 0;
         const k = (1 - ((gx + gy) * 0.63) / 255) * (0.99 + 0.025 * tx[x] * ty);
+        if (grain) grain[i] = Math.max(0, Math.min(255, Math.round((k - 0.5) * 255)));
         octets[4 * i] *= k;
         octets[4 * i + 1] *= k;
         octets[4 * i + 2] *= k;
@@ -737,7 +789,157 @@ export function peindre(modele, { graine = 3, couches = 5, teinte = 0 } = {}) {
     }
   }
   const fin = performance.now();
-  return { W, H, octets, touches: statistiques, temps: { motif: Math.round(tMotif - t0), touches: Math.round(tTouches - tMotif), toile: Math.round(fin - tTouches), total: Math.round(fin - t0) } };
+  return { W, H, octets, traits: carnet?.rendre() || null, grain, touches: statistiques, temps: { motif: Math.round(tMotif - t0), touches: Math.round(tTouches - tMotif), toile: Math.round(fin - tTouches), total: Math.round(fin - t0) } };
+}
+
+// ------------------------------------------------------------------------------------------------ le geste
+// La nouvelle fleur se peint sous les yeux : sur la toile d'où elle a disparu, on rejoue les touches de la toile finale qui
+// la concernent, dans leur ordre (couche après couche), jusqu'à retrouver exactement la toile finale.
+//   sans, avec : octets des deux toiles (sans la nouvelle fleur, avec elle) ; neuf : classe de chaque pixel des passes (0 le mur
+//   ou la nappe, 1 une pièce déjà là, 2 une nouvelle pièce) ; l : largeur des passes ; traits, grain : ceux de la toile finale.
+// Les grosses touches (les deux premières couches) ne vont que sur la nouvelle fleur et le mur : ce qui est déjà peint ne
+// reçoit que des touches fines (ses ombres qui changent).
+// Rend { image (octets de départ, dessinés ensuite par rejouer), ordre, paliers, cadre } ou null s'il n'y a rien à peindre.
+export function preparerGeste({ W, H, l, sans, avec, neuf, traits, grain }) {
+  const h = neuf.length / l;
+  const padG = Math.floor(0.02 * l);
+  const padH = Math.floor(0.03 * h);
+  const C = 8; // cases de 8 pixels
+  const cl = Math.ceil(W / C);
+  const ch = Math.ceil(H / C);
+  // Autour des nouvelles pièces (6 cases : le bord des touches et l'ombre toute proche).
+  const pres = new Uint8Array(cl * ch);
+  for (let y = 0; y < h; y++) for (let x = 0; x < l; x++) if (neuf[y * l + x] === 2) pres[(((y + padH) / C) | 0) * cl + (((x + padG) / C) | 0)] = 1;
+  const D = 6;
+  const autour = new Uint8Array(cl * ch);
+  for (let y = 0; y < ch; y++) {
+    for (let x = 0; x < cl; x++) {
+      if (!pres[y * cl + x]) continue;
+      for (let j = Math.max(0, y - D); j <= Math.min(ch - 1, y + D); j++) autour.fill(1, j * cl + Math.max(0, x - D), j * cl + Math.min(cl - 1, x + D) + 1);
+    }
+  }
+  const classe = (x, y) => {
+    const px = x - padG;
+    const py = y - padH;
+    return px < 0 || py < 0 || px >= l || py >= h ? 0 : neuf[py * l + px];
+  };
+  // La zone à peindre : près des nouvelles pièces, les pixels qui changent. Ailleurs, la toile finale est déjà là.
+  const a32 = new Uint32Array(sans.buffer, sans.byteOffset, W * H);
+  const b32 = new Uint32Array(avec.buffer, avec.byteOffset, W * H);
+  const image = new Uint8ClampedArray(avec);
+  const pixels = new Uint32Array(image.buffer);
+  const zone = new Uint8Array(W * H);
+  const zoneC = new Uint8Array(cl * ch);
+  let x0 = W;
+  let y0 = H;
+  let x1 = -1;
+  let y1 = -1;
+  for (let y = 0; y < H; y++) {
+    const oc = ((y / C) | 0) * cl;
+    for (let x = 0; x < W; x++) {
+      const i = y * W + x;
+      if (a32[i] === b32[i] || !autour[oc + ((x / C) | 0)]) continue;
+      zone[i] = classe(x, y) === 1 ? 2 : 1; // 2 : touches fines seulement
+      zoneC[oc + ((x / C) | 0)] = 1;
+      pixels[i] = a32[i];
+      if (x < x0) x0 = x;
+      if (x > x1) x1 = x;
+      if (y < y0) y0 = y;
+      if (y > y1) y1 = y;
+    }
+  }
+  if (x1 < 0) return null;
+  // Les touches qui passent par la zone, dans l'ordre de la toile.
+  const { debut, pts, rayon, couche } = traits;
+  const ordre = [];
+  const paliers = [];
+  for (let s = 0; s < rayon.length; s++) {
+    const r = rayon[s];
+    let gx = Infinity;
+    let gy = Infinity;
+    let dx = -Infinity;
+    let dy = -Infinity;
+    for (let o = debut[s]; o < debut[s + 1]; o += 2) {
+      if (pts[o] < gx) gx = pts[o];
+      if (pts[o] > dx) dx = pts[o];
+      if (pts[o + 1] < gy) gy = pts[o + 1];
+      if (pts[o + 1] > dy) dy = pts[o + 1];
+    }
+    if (dx + r < x0 || gx - r > x1 || dy + r < y0 || gy - r > y1) continue;
+    let touche = false;
+    const ca = Math.max(0, Math.floor((gx - r) / C));
+    const cb = Math.min(cl - 1, Math.floor((dx + r) / C));
+    for (let j = Math.max(0, Math.floor((gy - r) / C)); j <= Math.min(ch - 1, Math.floor((dy + r) / C)) && !touche; j++) {
+      for (let k = ca; k <= cb; k++) {
+        if (zoneC[j * cl + k]) {
+          touche = true;
+          break;
+        }
+      }
+    }
+    if (!touche) continue;
+    const q = couche[s];
+    if (q < COUCHES_LARGES && classe(Math.round(pts[debut[s]]), Math.round(pts[debut[s] + 1])) === 1) continue;
+    if (!paliers.length || paliers[paliers.length - 1].couche !== q) paliers.push({ couche: q, de: ordre.length, a: ordre.length });
+    ordre.push(s);
+    paliers[paliers.length - 1].a = ordre.length;
+  }
+  return { W, H, image, pixels, zone, traits, grain, ordre: Uint32Array.from(ordre), paliers, cadre: [x0, y0, x1 - x0 + 1, y1 - y0 + 1] };
+}
+
+// Rejoue les touches de rang `de` à `a` (exclu) dans g.pixels, sans sortir de la zone ; leurs couleurs prennent le grain de
+// la toile finale.
+export function rejouer(g, de, a) {
+  const { W, H, pixels, zone, grain, traits, ordre } = g;
+  const { debut, pts, rayon, decal, couleurs, couche } = traits;
+  const poser = (i, c) => {
+    const k = grain[i] / 255 + 0.5;
+    const r = (c & 255) * k;
+    const v = ((c >> 8) & 255) * k;
+    const b = ((c >> 16) & 255) * k;
+    pixels[i] = ((255 << 24) | ((b > 255 ? 255 : b) << 16) | ((v > 255 ? 255 : v) << 8) | (r > 255 ? 255 : r)) >>> 0;
+  };
+  let permis = 1; // jusqu'où va la couche : 1 la nouvelle fleur et le mur, 2 aussi les pièces déjà là
+  const remplir = (c) => {
+    for (let k = 0; k < nbRangs; k++) {
+      const y = base + k;
+      if (y < 0 || y >= H) continue;
+      const d = y * W + Math.min(W - 1, maxi[k]);
+      for (let i = y * W + Math.max(0, mini[k]); i <= d; i++) if (zone[i] && zone[i] <= permis) poser(i, c);
+    }
+  };
+  for (let q = de; q < a; q++) {
+    const s = ordre[q];
+    const o = debut[s];
+    const n = (debut[s + 1] - o) / 2;
+    const r = rayon[s];
+    permis = couche[s] < COUCHES_LARGES ? 1 : 2;
+    etendre(pts, o, n, 0, 0, r, ECART * r);
+    remplir(couleurs[3 * s]);
+    const larg = largeurPoils(r);
+    for (let p = 0; p < 2; p++) {
+      const c = couleurs[3 * s + 1 + p];
+      const dx = decal[2 * s] * (p ? -1 : 1);
+      const dy = decal[2 * s + 1] * (p ? -1 : 1);
+      if (larg > 1) {
+        etendre(pts, o, n, dx, dy, larg / 2, (ECART_POILS * larg) / 2);
+        remplir(c);
+        continue;
+      }
+      for (let i = 0; i + 1 < n; i++) {
+        const xa = pts[o + 2 * i] + dx;
+        const ya = pts[o + 2 * i + 1] + dy;
+        const ex = pts[o + 2 * i + 2] + dx - xa;
+        const ey = pts[o + 2 * i + 3] + dy - ya;
+        const m = Math.max(1, Math.ceil(Math.max(Math.abs(ex), Math.abs(ey))));
+        for (let k = 0; k <= m; k++) {
+          const x = Math.round(xa + (ex * k) / m);
+          const y = Math.round(ya + (ey * k) / m);
+          if (x >= 0 && y >= 0 && x < W && y < H && zone[y * W + x] && zone[y * W + x] <= permis) poser(y * W + x, c);
+        }
+      }
+    }
+  }
 }
 
 // Un modèle de rien du tout (une boule) pour l'échauffement.
@@ -765,7 +967,8 @@ if (typeof WorkerGlobalScope !== 'undefined' && globalThis instanceof WorkerGlob
     }
     try {
       const res = peindre(data.modele, data.reglages);
-      globalThis.postMessage({ n: data.n, ...res }, [res.octets.buffer]);
+      const { traits: t, grain } = res;
+      globalThis.postMessage({ n: data.n, ...res }, [res.octets.buffer, ...(t ? [t.debut.buffer, t.pts.buffer, t.rayon.buffer, t.decal.buffer, t.couleurs.buffer, t.couche.buffer, grain.buffer] : [])]);
     } catch (e) {
       globalThis.postMessage({ n: data.n, erreur: String(e?.stack || e) });
     }
