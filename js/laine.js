@@ -50,6 +50,7 @@ const ACCENT_ESPECE = {
   gloriosa: { III: JAUNE, IV: BLANC },
   protea: { II: C.creme, III: CREME_III, IV: BLANC },
   heliconia: { II: C.vert, III: '#6E9B4F', IV: '#6E9B4F' },
+  nepenthes: { III: ROUGE_III }, // décision du 20 novembre : col rouge sur l'urne vert foncé, sinon il disparaît
 };
 const accentDe = (espece, t) => ACCENT_ESPECE[espece]?.[ligneDeTeinte(t)] || accent(t);
 // Remplissage : deux teintes de fleurettes et l'accent des cœurs et des petits pompons (comme les bouquets témoins).
@@ -233,8 +234,9 @@ export async function chargerLaine(renderer) {
   // les poils assez longs (texture duvet.png). rasant > 0 : la couche ne se montre qu'au bord des formes (halo).
   // Les matières des couches sont partagées par matière de base (une seule par couche pour tout le bouquet).
   const cacheDuvet = new Map();
+  let enModele = false; // atelier du peintre : le modèle est construit sans duvet ni fusion (une pièce = un objet)
   function couchesDuvet(maillage, n, longueur, echelleUv = 0.12, depart = 0, rasant = 0) {
-    if (!DUVET || n <= 0) return [];
+    if (!DUVET || enModele || n <= 0) return [];
     const couches = [];
     for (let k = 1; k <= n; k++) {
       const f = depart + (1 - depart) * k / (n + 1);
@@ -729,7 +731,7 @@ export async function chargerLaine(renderer) {
   // Fusionne par matière toutes les pièces fixes d'un groupe (un appel de dessin par matière au lieu d'un par pièce).
   // Les pièces cachées (dégagées) sont laissées de côté.
   function fusionner(racine) {
-    if (!FUSION) return racine;
+    if (!FUSION || enModele) return racine;
     racine.updateMatrixWorld(true);
     const inv = racine.matrixWorld.clone().invert();
     // Les sphères des pièces visibles restent (pour le contrôle des chevauchements).
@@ -855,5 +857,15 @@ export async function chargerLaine(renderer) {
     return Math.round(n);
   }
 
-  return { espece, construireElement, collier, coeurs, aerienne, degager, chevauchements, fusionner, lisser, eclairer, eclairerApercu, objetApercu, accent, compter };
+  // Le modèle du peintre (js/chevalet.js) : ce que construit f() n'a ni duvet ni pièces fusionnées.
+  function modele(f) {
+    enModele = true;
+    try {
+      return f();
+    } finally {
+      enModele = false;
+    }
+  }
+
+  return { modele, verts: () => [mat(C.vert).color, matTige.color], espece, construireElement, collier, coeurs, aerienne, degager, chevauchements, fusionner, lisser, eclairer, eclairerApercu, objetApercu, accent, compter };
 }

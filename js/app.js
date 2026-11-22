@@ -588,6 +588,7 @@ export function demarrerApp(api) {
   // vitrine et l'établi la montrent tout de suite.
   if (aujourdhui >= 7 && api.attendreLaine) api.attendreLaine().then(arriver);
   else arriver();
+  if (aujourdhui >= jourGlobal('III', 1)) api.preparerPeintre?.(); // atelier du peintre (ligne III)
   // Essais : &bienvenue=1 la montre toujours, &bienvenue=0 jamais (captures).
   const essaiBienvenue = params.get('bienvenue');
   if (essaiBienvenue === '1' || (essaiBienvenue !== '0' && !lireDrapeau())) montrerBienvenue();

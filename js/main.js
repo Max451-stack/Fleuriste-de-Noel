@@ -16,7 +16,7 @@ import { construireVase, orienterOmbreVase, SILHOUETTES, MOTIFS } from './vase.j
 import { DECOR, DAHLIA, PALETTES } from './palettes.js';
 import { REGLAGES_DEFAUT, couleursVase } from './reglages.js';
 import { creerAleatoire as creerAleatoireLocal } from './aleatoire.js';
-import { AVEC_LAINE, enLaine, atelier } from './ateliers.js';
+import { AVEC_LAINE, enLaine, enPeinture, atelier } from './ateliers.js';
 
 const params = new URLSearchParams(location.search);
 const DEBUG = params.has('debug');
@@ -93,7 +93,18 @@ let vase = null;
 let bouquet = null;
 let ilot = null;
 const piedVase = new THREE.Vector3();
-let scenePause = false; // vrai quand le cabinet cache la scène : on ne la dessine plus
+let scenePause = false; // vrai quand le cabinet (ou une toile) cache la scène : on ne la dessine plus
+// Atelier du peintre (ligne III, js/chevalet.js) : à l'écran du jour, une toile remplace la scène 3D.
+let chevalet = null;
+let sceneMontree = true; // l'écran du jour est-il affiché ?
+let toileMontree = false; // montre-t-il une toile plutôt que la scène ?
+const enToile = (ligne) => Boolean(MODE_APP && enPeinture(ligne) && chevalet && atelier.laine);
+let derniere = null; // dernière composition demandée (refaite quand la laine et le chevalet arrivent)
+function majVisibilite() {
+  scenePause = !sceneMontree || toileMontree;
+  conteneur.style.visibility = sceneMontree && !toileMontree ? 'visible' : 'hidden';
+  chevalet?.afficher(sceneMontree && toileMontree);
+}
 const cadrage = { zoom: 1, decal: 0, decalX: 0 }; // zoom et décalages de la vue (tiroir : la scène monte au-dessus du panneau)
 let glisseCadrage = null; // établi : { de, vers, debut } ; la vue glisse vers son nouveau centrage
 // Ateliers (docs/ateliers.md) : les lignes II, III et IV en laine par défaut (js/ateliers.js, js/laine.js ; ?ateliers=0
@@ -477,6 +488,7 @@ function boucle() {
   U.uTemps.value += dt;
   const t = U.uTemps.value;
   if (scenePause) {
+    if (toileMontree && sceneMontree) compterImages('toile');
     requestAnimationFrame(boucle);
     return;
   }
@@ -542,17 +554,19 @@ function boucle() {
   controles.update();
   renderer.render(scene, camera);
 
-  if (AFFICHER_IPS) {
-    images++;
-    const maintenant = performance.now();
-    if (maintenant - tIps > 500) {
-      const ips = Math.round((images * 1000) / (maintenant - tIps));
-      ipsEl.textContent = `${ips} i/s · ${renderer.info.render.triangles.toLocaleString('fr-FR')} triangles`;
-      images = 0;
-      tIps = maintenant;
-    }
-  }
+  compterImages();
   requestAnimationFrame(boucle);
+}
+
+function compterImages(quoi = null) {
+  if (!AFFICHER_IPS) return;
+  images++;
+  const maintenant = performance.now();
+  if (maintenant - tIps <= 500) return;
+  const ips = Math.round((images * 1000) / (maintenant - tIps));
+  ipsEl.textContent = `${ips} i/s · ${quoi || `${renderer.info.render.triangles.toLocaleString('fr-FR')} triangles`}`;
+  images = 0;
+  tIps = maintenant;
 }
 
 // ---------- Démarrage ----------
@@ -1128,11 +1142,13 @@ function apercuBouquet(ligne, nomVase, els = [], L = 200, H = 320, ancre = null)
 
 const api = {
   afficherScene(visible) {
-    scenePause = !visible;
-    conteneur.style.visibility = visible ? 'visible' : 'hidden';
+    sceneMontree = visible;
+    majVisibilite();
   },
   // mode : 'tiroir' | 'ligne' | rien (plein écran) | { zoom, decal } (cadrage sur mesure, l'établi).
   cadrer(mode) {
+    // Ancien tiroir : la toile tient au-dessus du panneau.
+    if (toileMontree) chevalet.placer({ haut: 70, bas: window.innerHeight * (mode === 'tiroir' ? 0.52 : 0.84) });
     const modes = { tiroir: { zoom: 0.72, decal: 0.16 }, ligne: { zoom: 0.9, decal: 0.05 } };
     glisseCadrage = null;
     Object.assign(cadrage, { decalX: 0 }, typeof mode === 'object' && mode ? mode : modes[mode] || { zoom: 1, decal: 0 });
@@ -1148,6 +1164,11 @@ const api = {
   // ajuster (variante légère, « Voir le bouquet en grand ») : ensuite, le zoom grandit pour que la composition telle qu'elle
   // est occupe cette part de la zone (hauteur et largeur), au plus plafondAjuster fois.
   centrer({ haut, bas, gauche = null, droite = null, zoom, hauteurMin = 0, doux = false, remplir = 0, hauteurMonde = 2.7, largeurMonde = 2.0, ajuster = 0, plafondAjuster = 2.2 }) {
+    if (toileMontree) {
+      // Atelier du peintre : la toile entière dans la zone libre (dans la photo du carnet, sans marge).
+      chevalet.placer({ haut, bas, doux, ...(gauche === null ? {} : { gauche, droite, marge: 0 }) });
+      return;
+    }
     const w = conteneur.clientWidth;
     const h = conteneur.clientHeight;
     const rc = conteneur.getBoundingClientRect();
@@ -1187,7 +1208,26 @@ const api = {
   },
   // Pose la composition d'une ligne : vase (ou mousse seule), éléments déjà là, éléments nouveaux qui se posent.
   // repere (établi) : anneau doux autour des éléments nouveaux (ou du vase s'il est nouveau) ; sinon aucun.
-  composer({ ligne, vase: nom, elements: base, nouveaux = [], animerVase = false, repere: avecRepere = false, repereFixe = [], repereVase = false }) {
+  composer(composition) {
+    const { ligne, vase: nom, elements: base, nouveaux = [], animerVase = false, repere: avecRepere = false, repereFixe = [], repereVase = false } = composition;
+    derniere = composition;
+    if (enToile(ligne)) {
+      // La toile (repeinte après chaque geste) ; si le peintre échoue, la scène 3D en laine la remplace.
+      r.ligne = ligne;
+      repere = null;
+      toileMontree = true;
+      majVisibilite();
+      chevalet.montrer({ ligne, vase: nom, elements: [...base, ...nouveaux, ...repereFixe] }, () => {
+        chevalet.afficher(false);
+        chevalet = null;
+        api.composer(composition);
+      });
+      return;
+    }
+    if (toileMontree) {
+      toileMontree = false;
+      majVisibilite();
+    }
     r.ligne = ligne;
     const d = DAHLIA[ligne];
     Object.assign(r, { couleurExterieur: d.exterieur, couleurCoeur: d.coeur, couleurPointe: d.pointe });
@@ -1223,20 +1263,21 @@ const api = {
   },
   apercu,
   apercuBouquet,
-  celebrer: () => vase && celebrer(),
+  celebrer: () => vase && !toileMontree && celebrer(),
   // Variante légère, « le moment » après la pose : lent aller-retour de la caméra (amplitude en radians de chaque côté,
   // durée en ms) et étincelles sur les éléments posés. Rien en mode calme.
   tourner({ amplitude = Math.PI / 4, duree = 3000 } = {}) {
-    if (MOUVEMENT_REDUIT) return;
+    if (MOUVEMENT_REDUIT || toileMontree) return;
     if (tour) camera.position.copy(tour.de).add(controles.target);
     tour = { de: camera.position.clone().sub(controles.target), debut: performance.now(), duree, amplitude };
     controles.enabled = false;
   },
-  etinceler: (els) => !MOUVEMENT_REDUIT && scintiller(els),
+  etinceler: (els) => !MOUVEMENT_REDUIT && !toileMontree && scintiller(els),
   // La laine chargée (ou abandonnée) : l'application l'attend avant d'afficher une ligne en laine.
+  preparerPeintre: () => laineChargee.then(() => chevalet?.preparer()),
   attendreLaine: () => Promise.race([laineChargee, new Promise((ok) => setTimeout(ok, 10000))]),
   // Vue en grand (établi léger, vue seule du carnet) : les fleurs rondes de la laine passent en version lissée.
-  vueRapprochee: (oui) => { if (laineDe(r.ligne)) atelier.laine.lisser(bouquet, oui); },
+  vueRapprochee: (oui) => { if (laineDe(r.ligne) && !toileMontree) atelier.laine.lisser(bouquet, oui); },
 };
 
 if (MODE_APP) import('./app.js').then((m) => m.demarrerApp(api));
@@ -1250,14 +1291,15 @@ if (DEBUG) {
 // espèce de même silhouette, js/bouquet.js).
 let laineChargee = Promise.resolve(null);
 if (AVEC_LAINE && !AVEC_FLEUR) {
-  laineChargee = import('./laine.js')
-    .then((m) => m.chargerLaine(renderer))
-    .then((l) => {
+  laineChargee = Promise.all([import('./laine.js').then((m) => m.chargerLaine(renderer)), MODE_APP ? import('./chevalet.js') : null])
+    .then(([l, peinture]) => {
       atelier.laine = l;
+      if (peinture) chevalet = peinture.creerChevalet({ renderer, laine: () => atelier.laine, reglages: r, calme: MOUVEMENT_REDUIT, debug: AFFICHER_IPS });
       l.eclairer(scene, U.uLumDir.value);
       for (const cle of [...cacheApercus.keys()]) if (enLaine(cle.split('|')[0])) cacheApercus.delete(cle);
       for (const cle of [...cacheBouquets.keys()]) if (enLaine(JSON.parse(cle)[0])) cacheBouquets.delete(cle);
-      if (enLaine(r.ligne)) reconstruire();
+      if (enToile(r.ligne) && derniere) api.composer(derniere);
+      else if (enLaine(r.ligne)) reconstruire();
       window.__laine = l; // pour les essais (captures)
       return l;
     })

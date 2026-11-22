@@ -33,6 +33,11 @@ const EN_LAINE_LIGNES = new Set(['II', 'III', 'IV']);
 // La ligne est-elle dessinée en laine ?
 export const enLaine = (ligne) => AVEC_LAINE && EN_LAINE_LIGNES.has(ligne);
 
+// L'atelier du peintre (semaine 3) : à l'écran du jour, une toile remplace la scène 3D (js/chevalet.js, js/peintre.js) ;
+// le bouquet en laine lui sert de modèle.
+const EN_PEINTURE_LIGNES = new Set(['III']);
+export const enPeinture = (ligne) => AVEC_LAINE && EN_PEINTURE_LIGNES.has(ligne);
+
 // Une espèce est-elle construite pour cette ligne (son style) ? Sinon, le jour retombe sur les options de secours.
 export const estConstruite = (espece, ligne) => PEINTES.has(espece) || (enLaine(ligne) && EN_LAINE.has(espece));
 
