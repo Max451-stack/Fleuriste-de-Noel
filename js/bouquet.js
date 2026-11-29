@@ -127,8 +127,15 @@ function tete(espece, R, n, hex, r, rng, decor) {
 }
 
 // Espèces qui n'existent qu'en laine (js/ateliers.js) : si la laine n'a pas pu être chargée, une espèce peinte de même
-// silhouette les remplace, pour que le bouquet ne soit jamais cassé.
-const SUBSTITUT = { nerine: 'anemone', allium_schubertii: 'echinops', kangourou: 'eremurus', nepenthes: 'fuchsia' };
+// silhouette les remplace, selon son rôle, pour que le bouquet ne soit jamais cassé.
+const SUBSTITUT = {
+  vedette: { nerine: 'anemone', allium_schubertii: 'echinops', leucospermum: 'echinops', protea: 'hellebore', gloriosa: 'anemone' },
+  ligne: { kangourou: 'eremurus', heliconia: 'eremurus' },
+  folle: { nepenthes: 'fuchsia', lanterne: 'fritillaire', houx: 'baies', gloriosa: 'amarante' },
+};
+// Dernier filet : une espèce sans dessin peint à cette place prend celle-ci (jamais de plantage).
+const SECOURS_PLACE = { ligne: 'eremurus', folle: 'fuchsia' };
+const TETES_PEINTES = new Set(['dahlia', 'araignee', 'scabieuse', 'echinops', 'gomphrena', 'anemone', 'hellebore']);
 
 // Construit un élément : renvoie { groupe, triangles, materiauxPetales, pivot, plante }. Le groupe est centré sur le
 // col, sans transformation propre : la disposition le déplace sans jamais le redimensionner.
@@ -138,7 +145,13 @@ function construireElement(el, ctx) {
     const e = ctx.atelier.construireElement(el, ctx, ctx.aides);
     if (e) return e;
   }
-  if (SUBSTITUT[el.espece]) el = { ...el, espece: SUBSTITUT[el.espece] };
+  const place = el.kind === 'vedette' ? 'vedette' : PLANTES[el.index].slot;
+  if (place) {
+    let espece = SUBSTITUT[place][el.espece] || el.espece;
+    if (place === 'vedette' && !TETES_PEINTES.has(espece)) espece = 'hellebore';
+    if (place !== 'vedette' && !PLACEMENT[espece]) espece = SECOURS_PLACE[place];
+    if (espece !== el.espece) el = { ...el, espece };
+  }
   const { r, decor, graine, matTige, matFeuille } = ctx;
   const groupe = new THREE.Group();
   const materiauxPetales = [];
