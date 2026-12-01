@@ -705,7 +705,9 @@ export function construireMaison({ etats = etatsDemo(8), graine = 7, ferme = fal
   if (oiseau) groupe.add(oiseau);
   for (const t of toiles) groupe.add(toileMesh(...t));
   const varLapin = lapin ? VARIANTES_LAPIN[lapin] : null;
-  const lapinGroupe = varLapin ? (ferme ? construireLapin({ ...varLapin, ...LAPIN_ASSIS }, { pose: 'assis' }) : construireLapin(varLapin)) : null;
+  // À partir du 22 décembre, le lapin porte un nœud papillon rouge (« il l'a sorti pour la fin »).
+  const noeudPapillon = etats.length >= 22 && etats[21].etat !== 'futur';
+  const lapinGroupe = varLapin ? (ferme ? construireLapin({ ...varLapin, ...LAPIN_ASSIS }, { pose: 'assis' }) : construireLapin(varLapin, { noeud: noeudPapillon })) : null;
   if (lapinGroupe) groupe.add(lapinGroupe);
 
   let triangles = 0;
@@ -1707,6 +1709,8 @@ export const VARIANTES_LAPIN = {
 };
 // Avant le 1er décembre : assis à côté de la pancarte de la porte (même lapin, autre pose).
 const LAPIN_ASSIS = { x: -0.31, y: 0.0, z: 0.86, ry: -0.35 };
+// Nœud papillon du 22 au 24 (pose couchée) : demi-largeur d'aile, rayon de l'aile, nœud, place sous le menton.
+const NOEUD_PAPILLON = { long: 0.019, aile: 0.0105, centre: 0.0045, y: 0.036, z: 0.068, penche: -0.45, rouge: '#C8202B', rougeFonce: '#9A1620' };
 
 const TEINTES_LAPIN = { gris: '#8C8987', grisClair: '#ABA6A1', blanc: '#F3EFEA', creme: '#EADBC4', oeil: '#1B1414', nez: '#D9A0A0', grisFonce: '#6E6A68' };
 
@@ -1726,7 +1730,7 @@ function sphereColoree(ls, hs, couleurDe) {
   return g;
 }
 
-function construireLapin({ x, y, z, ry, e, gris = 0.55 }, { pose = 'couche', assis = null } = {}) {
+function construireLapin({ x, y, z, ry, e, gris = 0.55 }, { pose = 'couche', assis = null, noeud = false } = {}) {
   const T = Object.fromEntries(Object.entries(TEINTES_LAPIN).map(([k, h]) => [k, col(h)]));
   // Intensité du gris : de gris clair (0) à gris soutenu (1).
   // Sous la lumière chaude de la scène, le gris tire vers le beige : on l'assombrit un peu et on le refroidit légèrement.
@@ -1773,6 +1777,16 @@ function construireLapin({ x, y, z, ry, e, gris = 0.55 }, { pose = 'couche', ass
   for (const sx of [-1, 1]) {
     corps.push(poser(sphereColoree(5, 3, () => T.oeil), sx * 0.021, tY + 0.008, tZ + 0.021, 0, 0, 0, 0.0058, 0.0062, 0.005));
     corps.push(poser(sphereColoree(4, 2, () => col('#FFFFFF')), sx * 0.022 + 0.002, tY + 0.011, tZ + 0.025, 0, 0, 0, 0.0016, 0.0016, 0.0016));
+  }
+  // Nœud papillon (à partir du 22) : deux ailes triangulaires aplaties pointées vers un petit nœud central, sous le
+  // menton, devant le poitrail blanc ; penché vers le haut pour se lire depuis la caméra. Fusionné avec le corps.
+  if (noeud && !assisPose) {
+    const N = NOEUD_PAPILLON;
+    // Ailes : pyramides ouvertes à 4 pans (4 triangles chacune) ; nœud : prisme ouvert à 3 pans (6 triangles) ; 14 en tout,
+    // pour que le lapin reste sous 600 triangles.
+    const aile = (sx) => poser(preparer(new THREE.ConeGeometry(N.aile, N.long, 4, 1, true), N.rouge), sx * N.long * 0.5, 0, 0, 0, 0, sx * Math.PI / 2, 1, 1, 0.4);
+    const centre = poser(preparer(new THREE.CylinderGeometry(N.centre, N.centre, N.centre * 2.6, 3, 1, true), N.rougeFonce), 0, 0, 0.001, 0, Math.PI, 0, 1, 1, 0.7);
+    corps.push(poser(fusionner([aile(-1), aile(1), centre]), 0, N.y, N.z, N.penche, 0, 0));
   }
   const mCorps = new THREE.Mesh(fusionner(corps), materiauNuit());
   lapin.add(mCorps);
