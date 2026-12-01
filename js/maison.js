@@ -1730,7 +1730,9 @@ function sphereColoree(ls, hs, couleurDe) {
   return g;
 }
 
-function construireLapin({ x, y, z, ry, e, gris = 0.55 }, { pose = 'couche', assis = null, noeud = false } = {}) {
+export function construireLapin({ x, y, z, ry, e, gris = 0.55 }, { pose = 'couche', assis = null, noeud = false, materiau = null, paupieres = false } = {}) {
+  // Matière : celle de la nuit (accueil) ou une autre (le coin du lapin, éclairé par de vraies lumières).
+  const matLapin = materiau || (() => materiauNuit());
   const T = Object.fromEntries(Object.entries(TEINTES_LAPIN).map(([k, h]) => [k, col(h)]));
   // Intensité du gris : de gris clair (0) à gris soutenu (1).
   // Sous la lumière chaude de la scène, le gris tire vers le beige : on l'assombrit un peu et on le refroidit légèrement.
@@ -1788,14 +1790,35 @@ function construireLapin({ x, y, z, ry, e, gris = 0.55 }, { pose = 'couche', ass
     const centre = poser(preparer(new THREE.CylinderGeometry(N.centre, N.centre, N.centre * 2.6, 3, 1, true), N.rougeFonce), 0, 0, 0.001, 0, Math.PI, 0, 1, 1, 0.7);
     corps.push(poser(fusionner([aile(-1), aile(1), centre]), 0, N.y, N.z, N.penche, 0, 0));
   }
-  const mCorps = new THREE.Mesh(fusionner(corps), materiauNuit());
+  const mCorps = new THREE.Mesh(fusionner(corps), matLapin());
   lapin.add(mCorps);
 
   // Nez rose (frémit).
-  const nez = new THREE.Mesh(fusionner([sphereColoree(5, 3, () => T.nez)]), materiauNuit());
+  const nez = new THREE.Mesh(fusionner([sphereColoree(5, 3, () => T.nez)]), matLapin());
   nez.scale.set(0.0046, 0.0036, 0.0036);
   nez.position.set(0, tY - 0.004, tZ + 0.034);
   lapin.add(nez);
+
+  // Paupières (coin seulement, cachées au repos) : un clignement ou des yeux mi-clos pendant une caresse.
+  const paupiereGeo = [];
+  if (paupieres) {
+    for (const sx of [-1, 1]) paupiereGeo.push(poser(sphereColoree(5, 3, () => tache.clone().lerp(T.gris, 0.4)), sx * 0.021, 0, 0, 0, 0, 0, 0.0068, 0.0072, 0.0058));
+  }
+  const paupiere = paupieres ? new THREE.Mesh(fusionner(paupiereGeo), matLapin()) : null;
+  if (paupiere) {
+    paupiere.position.set(0, tY + 0.008, tZ + 0.022);
+    paupiere.visible = false;
+    lapin.add(paupiere);
+  }
+  // Points d'attache (comme les os du futur modèle) : bouche, haut de la tête, cou.
+  const attaches = {};
+  for (const [nom, px, py, pz] of [['bouche', 0, tY - 0.013, tZ + 0.03], ['tete_haut', 0, tY + 0.032, tZ], ['cou', 0, tY - 0.026, tZ - 0.004]]) {
+    const o = new THREE.Object3D();
+    o.name = nom;
+    o.position.set(px, py, pz);
+    lapin.add(o);
+    attaches[nom] = o;
+  }
 
   // Oreilles courtes et tombantes le long des joues, grises, plus foncées au bout (pivot en haut de la tête).
   const oreilles = [];
@@ -1803,7 +1826,7 @@ function construireLapin({ x, y, z, ry, e, gris = 0.55 }, { pose = 'couche', ass
     const pivot = new THREE.Group();
     pivot.position.set(sx * 0.024, tY + 0.024, tZ - 0.004);
     const geo = poser(sphereColoree(6, 5, (a, b) => tache.clone().lerp(T.grisFonce, Math.max(0, -b) * 0.8)), 0, -0.03, 0, 0, 0, 0, 0.0115, 0.034, 0.02);
-    const o = new THREE.Mesh(fusionner([geo]), materiauNuit());
+    const o = new THREE.Mesh(fusionner([geo]), matLapin());
     pivot.rotation.z = sx * 0.3;
     pivot.rotation.x = 0.12;
     pivot.add(o);
@@ -1815,7 +1838,7 @@ function construireLapin({ x, y, z, ry, e, gris = 0.55 }, { pose = 'couche', ass
   const bras = new THREE.Group();
   const pattes = [];
   for (const sx of [-1, 1]) pattes.push(poser(sphereColoree(5, 3, () => T.creme), sx * 0.016, 0, 0, 0, 0, 0, 0.011, assisPose ? 0.016 : 0.007, 0.015));
-  bras.add(new THREE.Mesh(fusionner(pattes), materiauNuit()));
+  bras.add(new THREE.Mesh(fusionner(pattes), matLapin()));
   const basBras = assisPose ? new THREE.Vector3(0, 0.016, 0.03) : new THREE.Vector3(0, 0.008, 0.046);
   bras.position.copy(basBras);
   // Haltère minuscule : barre et deux disques sombres (caché au repos).
@@ -1823,7 +1846,7 @@ function construireLapin({ x, y, z, ry, e, gris = 0.55 }, { pose = 'couche', ass
     poser(cylindre(0.003, 0.003, 0.058, '#C4C4C8', 4), 0, 0, 0, 0, 0, Math.PI / 2),
     poser(cylindre(0.0125, 0.0125, 0.008, '#34343A', 6), -0.026, 0, 0, 0, 0, Math.PI / 2),
     poser(cylindre(0.0125, 0.0125, 0.008, '#34343A', 6), 0.026, 0, 0, 0, 0, Math.PI / 2),
-  ]), materiauNuit());
+  ]), matLapin());
   haltere.position.set(0, 0.002, 0.004);
   haltere.visible = false;
   bras.add(haltere);
@@ -1842,7 +1865,8 @@ function construireLapin({ x, y, z, ry, e, gris = 0.55 }, { pose = 'couche', ass
   zone.position.set(0, 0.05, 0.01);
   lapin.add(zone);
 
-  const etat = { bond: -1, touches: [], haltere: -1, prochaineOreille: 2 + Math.random() * 3, oreille: -1, coteOreille: 1, prochainNez: 1.5, nez: -1 };
+  const etat = { bond: -1, touches: [], haltere: -1, prochaineOreille: 2 + Math.random() * 3, oreille: -1, coteOreille: 1, prochainNez: 1.5, nez: -1,
+    clip: null, cligne: -1, prochainCligne: 2.5 + Math.random() * 3 };
   const reposer = () => {
     lapin.position.y = y;
     lapin.scale.setScalar(e);
@@ -1850,7 +1874,52 @@ function construireLapin({ x, y, z, ry, e, gris = 0.55 }, { pose = 'couche', ass
     bras.position.copy(basBras);
     bras.rotation.set(0, 0, 0);
     haltere.visible = false;
+    lapin.rotation.y = ry;
+    lapin.rotation.z = 0;
+    lapin.position.z = z;
+    nez.scale.y = 0.0036;
     oreilles.forEach((o, i) => { o.rotation.z = (i ? 1 : -1) * 0.3; o.rotation.x = 0.12; });
+    if (paupiere) paupiere.visible = false;
+  };
+  // Paupières : 0 ouvertes, 0,5 mi-closes (elles couvrent le haut de l'œil), 1 fermées.
+  const paupieresA = (k) => {
+    if (!paupiere) return;
+    paupiere.visible = k > 0.02;
+    paupiere.scale.set(1, Math.max(0.02, k), 1);
+    paupiere.position.y = tY + 0.008 + (1 - k) * 0.006;
+  };
+  // Clips du lapin actuel : équivalents simples de ceux du futur modèle de Blender (js/lapin.js). Durées en secondes
+  // (Infinity : en boucle jusqu'au clip suivant).
+  const DUREES = { repos: Infinity, cligne: 0.18, caresse: Infinity, binky: 0.9, grignote: 2.4, bond: 0.45, haltere: 2.55, renifle: 1.2 };
+  // Pose d'un clip à l'instant t (secondes) ; en mode calme, t est figé au milieu du geste.
+  const poseClip = (nom, t) => {
+    if (nom === 'caresse') {
+      // Il se laisse aller : oreilles couchées en arrière, corps qui s'étale un peu, respiration lente, yeux mi-clos.
+      const r = Math.sin(t * 2.2) * 0.012;
+      lapin.scale.set(e * (1.03 + r * 0.5), e * (0.95 - r), e * 1.02);
+      oreilles.forEach((o, i) => { o.rotation.x = -0.18; o.rotation.z = (i ? 1 : -1) * 0.42; });
+      lapin.rotation.x = 0.05;
+      paupieresA(0.55);
+    } else if (nom === 'binky') {
+      // Saut de joie : plus haut qu'un bond, demi-torsion en l'air, oreilles qui volent.
+      const k = Math.min(1, t / DUREES.binky);
+      const h = Math.sin(Math.PI * k);
+      lapin.position.y = y + h * 0.13 * e;
+      lapin.rotation.y = ry + Math.sin(Math.PI * k) * 0.7 * Math.sin(k * Math.PI * 2);
+      lapin.rotation.z = Math.sin(k * Math.PI * 2) * 0.35 * h;
+      oreilles.forEach((o, i) => { o.rotation.z = (i ? 1 : -1) * (0.3 + h * 0.8); o.rotation.x = 0.12 - h * 0.4; });
+    } else if (nom === 'renifle') {
+      // Il tend le museau : léger penché en avant, nez qui frémit vite.
+      const k = Math.min(1, t / 0.3);
+      lapin.rotation.x = -0.1 * k;
+      lapin.position.z = z + 0.006 * e * k * Math.cos(ry);
+      nez.scale.y = 0.0036 * (1 + 0.45 * Math.abs(Math.sin(t * Math.PI * 5)));
+    } else if (nom === 'grignote') {
+      // Il grignote : petits hochements de tête et nez qui remue.
+      lapin.rotation.x = -0.05 + Math.sin(t * Math.PI * 6) * 0.035;
+      nez.scale.y = 0.0036 * (1 + 0.3 * Math.abs(Math.sin(t * Math.PI * 6)));
+      oreilles.forEach((o, i) => { o.rotation.x = 0.12 + Math.sin(t * Math.PI * 6 + i) * 0.04; });
+    }
   };
   // Pose « haltère » : il se redresse un peu et monte l'haltère devant le poitrail blanc, des pattes jusque sous le menton
   // (t de 0 à 1 = hauteur). Disques sombres sur poitrail blanc : c'est ce contraste qui rend l'haltère lisible en petit.
@@ -1862,6 +1931,33 @@ function construireLapin({ x, y, z, ry, e, gris = 0.55 }, { pose = 'couche', ass
     bras.rotation.z = Math.sin(effort * 38) * 0.06 * t;
   };
   lapin.userData = {
+    attaches,
+    // Joue un clip (repos, cligne, caresse, binky, grignote, bond, haltere, renifle) ; renvoie sa durée en secondes.
+    jouer(nom) {
+      if (!(nom in DUREES)) return 0;
+      if (nom === 'cligne') {
+        if (paupiere && UN.uMouvement.value > 0 && etat.cligne < 0 && (!etat.clip || etat.clip.nom !== 'caresse')) etat.cligne = 0;
+        return DUREES.cligne;
+      }
+      etat.bond = -1;
+      if (etat.haltere >= 0 && nom !== 'haltere') etat.haltere = -1;
+      reposer();
+      etat.clip = null;
+      if (nom === 'repos') return Infinity;
+      if (nom === 'bond') {
+        if (UN.uMouvement.value > 0) etat.bond = 0;
+        return DUREES.bond;
+      }
+      if (nom === 'haltere') {
+        etat.touches = [];
+        etat.haltere = 0;
+        return DUREES.haltere;
+      }
+      etat.clip = { nom, t: 0 };
+      // Mode calme : la pose du geste, figée.
+      if (UN.uMouvement.value === 0) poseClip(nom, nom === 'binky' ? DUREES.binky * 0.5 : 0.25);
+      return DUREES[nom];
+    },
     toucher() {
       const maintenant = performance.now();
       etat.touches = etat.touches.filter((t) => maintenant - t < 1600);
@@ -1872,15 +1968,48 @@ function construireLapin({ x, y, z, ry, e, gris = 0.55 }, { pose = 'couche', ass
         etat.haltere = 0;
         return 'haltere';
       }
-      if (UN.uMouvement.value > 0 && etat.haltere < 0) etat.bond = 0;
+      if (UN.uMouvement.value > 0 && etat.haltere < 0) {
+        if (etat.clip) { etat.clip = null; reposer(); }
+        etat.bond = 0;
+      }
       return 'bond';
     },
     // Pour les tests : état courant (haltère affiché ou non, bond en cours).
-    etat() { return { haltere: haltere.visible, bond: etat.bond >= 0, y: lapin.position.y }; },
-    // Pour les captures : figer une pose.
-    figer(quoi) { reposer(); if (quoi === 'haltere') poseHaltere(1); },
+    etat() { return { haltere: haltere.visible, bond: etat.bond >= 0, y: lapin.position.y, clip: etat.clip?.nom || (etat.haltere >= 0 ? 'haltere' : etat.bond >= 0 ? 'bond' : 'repos'), cligne: etat.cligne >= 0 }; },
+    // Pour les captures et le mode calme : figer une pose (repos, haltere, caresse, binky, renifle, grignote).
+    figer(quoi) {
+      etat.clip = null;
+      etat.bond = -1;
+      etat.haltere = -1;
+      reposer();
+      if (quoi === 'haltere') poseHaltere(1);
+      else if (quoi in DUREES && quoi !== 'repos') poseClip(quoi, quoi === 'binky' ? DUREES.binky * 0.5 : 0.25);
+    },
     animer(dt) {
       const mouv = UN.uMouvement.value > 0;
+      // Clips (caresse, binky, renifle, grignote) : ils remplacent les petits gestes de repos tant qu'ils durent.
+      if (etat.clip) {
+        if (!mouv) {
+          // Mode calme : la pose reste figée ; les gestes d'une durée finie se terminent quand même.
+          etat.clip.t += dt;
+          if (etat.clip.t >= DUREES[etat.clip.nom]) { etat.clip = null; reposer(); }
+          return;
+        }
+        etat.clip.t += dt;
+        if (etat.clip.t >= DUREES[etat.clip.nom]) { etat.clip = null; reposer(); }
+        else { reposer(); poseClip(etat.clip.nom, etat.clip.t); return; }
+      }
+      // Clignement (paupières du coin) : de temps en temps, ou quand on le demande.
+      if (paupiere && mouv) {
+        etat.prochainCligne -= dt;
+        if (etat.prochainCligne <= 0 && etat.cligne < 0) { etat.cligne = 0; etat.prochainCligne = 2.5 + Math.random() * 4; }
+        if (etat.cligne >= 0) {
+          etat.cligne += dt;
+          const k = etat.cligne / DUREES.cligne;
+          paupieresA(Math.sin(Math.PI * Math.min(1, k)));
+          if (k >= 1) { etat.cligne = -1; paupieresA(0); }
+        }
+      }
       // Haltère : 0,4 s pour se redresser, 3 répétitions de 0,55 s, 0,5 s pour reposer et se recoucher.
       if (etat.haltere >= 0) {
         etat.haltere += dt;
