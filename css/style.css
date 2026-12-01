@@ -949,3 +949,10 @@ body.app .titre, body.app .actions { display: none; }
 @keyframes coin-fondu { from { opacity: 0; } to { opacity: 1; } }
 .coin-ui.calme .coin-maison, .coin-ui.calme .coin-fleur { animation: none; }
 @media (prefers-reduced-motion: reduce) { .coin-maison, .coin-fleur { animation: none; } }
+/* Indice de la première visite : une petite main glisse sur le lapin, « Caresse-le ». Mode calme : la main ne bouge pas. */
+.coin-indice { position: absolute; translate: -50% -78%; display: flex; flex-direction: column-reverse; align-items: center; gap: 8px; pointer-events: none; animation: coin-fondu 0.4s ease-out; }
+.coin-indice span { padding: 6px 14px; border-radius: 16px; background: rgba(47, 90, 70, 0.9); color: #F6EEDF; font: 700 15px Georgia, 'Times New Roman', serif; box-shadow: 0 6px 16px rgba(30, 45, 35, 0.3); white-space: nowrap; }
+.coin-main { filter: drop-shadow(0 3px 5px rgba(40, 30, 20, 0.35)); animation: coin-glisse 1.5s ease-in-out 3; }
+@keyframes coin-glisse { 0%, 100% { transform: translate(-34px, 0) rotate(-10deg); } 50% { transform: translate(34px, 5px) rotate(8deg); } }
+.coin-ui.calme .coin-indice, .coin-ui.calme .coin-main { animation: none; }
+@media (prefers-reduced-motion: reduce) { .coin-indice, .coin-main { animation: none; } }

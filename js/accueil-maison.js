@@ -72,8 +72,38 @@ export function creerAccueilMaison(conteneur, { options = {}, calme = false, qua
   coinFleur.type = 'button';
   coinFleur.className = 'coin-fleur';
   coinFleur.innerHTML = '<span class="coin-fleur-image" aria-hidden="true"></span><span>Offrir une fleur</span>';
-  coinUi.append(coinMaison, coinFleur);
+  // Indice de la première visite : une petite main glisse sur le lapin, « Caresse-le » ; puis plus jamais.
+  const coinIndice = document.createElement('div');
+  coinIndice.className = 'coin-indice';
+  coinIndice.hidden = true;
+  coinIndice.innerHTML = '<svg class="coin-main" viewBox="0 0 48 48" width="46" height="46" aria-hidden="true"><path d="M19 6c2 0 3.5 1.6 3.5 3.6V22l1-.2V17c0-2 1.5-3.4 3.3-3.4s3.2 1.4 3.2 3.4v5.4l.8-.1v-3c0-1.9 1.4-3.2 3.1-3.2s3.1 1.3 3.1 3.2V31c0 7.2-5.3 12-12.2 12-4.6 0-7.6-2-10.2-5.6l-6.3-8.8c-1.1-1.5-.8-3.5.7-4.5 1.4-1 3.3-.7 4.4.6l2.6 3V9.6C15.5 7.6 17 6 19 6z" fill="#FFF8EC" stroke="#3A2A1E" stroke-width="2" stroke-linejoin="round"/></svg><span>Caresse-le</span>';
+  coinUi.append(coinMaison, coinFleur, coinIndice);
   conteneur.parentElement.appendChild(coinUi);
+  const CLE_INDICE = 'fleuriste-coin-indice';
+  let indiceVu = false; // si le stockage est indisponible : une fois par chargement de la page
+  let finIndice = 0;
+  function montrerIndice() {
+    try { if (localStorage.getItem(CLE_INDICE) === '1') return; } catch { /* stockage indisponible */ }
+    if (indiceVu) return;
+    indiceVu = true;
+    try { localStorage.setItem(CLE_INDICE, '1'); } catch { /* stockage indisponible */ }
+    const o = coin.lapin.objet;
+    const p = o.getWorldPosition(new THREE.Vector3());
+    p.y += 0.065 * o.scale.x; // le dos : la main s'y pose, l'étiquette au-dessus
+    // Le coin n'a peut-être pas encore été dessiné : matrices de la caméra à jour avant de projeter.
+    coin.camera.updateMatrixWorld();
+    p.project(coin.camera);
+    const r = renderer.domElement.getBoundingClientRect();
+    coinIndice.style.left = `${((p.x + 1) / 2) * r.width}px`;
+    coinIndice.style.top = `${((1 - p.y) / 2) * r.height}px`;
+    coinIndice.hidden = false;
+    clearTimeout(finIndice);
+    finIndice = setTimeout(cacherIndice, reduit ? 3500 : 4800);
+  }
+  function cacherIndice() {
+    clearTimeout(finIndice);
+    coinIndice.hidden = true;
+  }
   coinMaison.addEventListener('click', () => revenirDuCoin());
   coinFleur.addEventListener('click', () => {
     if (!coin || coin.fleurEnCours) return;
@@ -257,9 +287,19 @@ export function creerAccueilMaison(conteneur, { options = {}, calme = false, qua
 
   // ---------- Le coin du lapin ----------
   let coinPret = null;
+  // La petite image du bouquet en cours (la ligne du jour, ou la dernière qui a son vase), pour le cadre du coin.
+  function imageBouquetEnCours() {
+    if (!options.apercuBouquet || !options.vitrine) return null;
+    const lignes = options.vitrine();
+    for (let k = Math.min(3, Math.max(0, Math.ceil(jourCoin / 6) - 1)); k >= 0; k--) {
+      const c = lignes[k];
+      if (c?.vase) return options.apercuBouquet(c.ligne, c.vase, c.elements, 240, 384);
+    }
+    return null;
+  }
   function preparerCoin() {
     coinPret ||= import('./coin-lapin.js').then((m) => {
-      coin = m.construireCoin({ jour: jourCoin, calme: reduit });
+      coin = m.construireCoin({ jour: jourCoin, calme: reduit, apercu: options.apercu, imageBouquet: imageBouquetEnCours });
       coin.cadrer(conteneur.clientWidth || innerWidth, conteneur.clientHeight || innerHeight);
       return coin;
     });
@@ -284,9 +324,11 @@ export function creerAccueilMaison(conteneur, { options = {}, calme = false, qua
     conteneur.parentElement.classList.add('en-coin');
     coinFleur.hidden = !options.coin?.fleurDuJour?.();
     coinUi.hidden = false;
+    montrerIndice();
   }
   function revenirDuCoin() {
     if (mode !== 'coin') return Promise.resolve();
+    cacherIndice();
     coinUi.hidden = true;
     conteneur.parentElement.classList.remove('en-coin');
     mode = 'proche';
@@ -306,6 +348,7 @@ export function creerAccueilMaison(conteneur, { options = {}, calme = false, qua
     return rayon.intersectObject(coin.lapin.objet, true).length > 0;
   };
   function toucherCoin(ev) {
+    cacherIndice();
     if (!coin || !surLapinCoin(ev)) return;
     caresse.trait = { x: ev.clientX, y: ev.clientY, glisse: false, id: ev.pointerId };
     renderer.domElement.setPointerCapture?.(ev.pointerId);
