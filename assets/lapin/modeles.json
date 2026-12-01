@@ -1,4 +1,1 @@
-{
-  "lapin": false,
-  "tenues": { "s2": false, "s3": false, "s4": false, "noeud": false }
-}
+{"lapin": true, "tenues": {"s2": true, "s3": true, "s4": true, "noeud": true}}

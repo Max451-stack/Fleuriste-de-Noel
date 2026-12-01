@@ -145,6 +145,37 @@ function materiauNuit({ neige = false, carte = null, encre = '#3A2416' } = {}) {
   });
 }
 
+// Même lumière de nuit pour un maillage à squelette (le lapin de Blender sur l'accueil) : la peau suit les os.
+// Couleur de sommet si le maillage en a, sinon une couleur unie.
+const NUIT_VERT_SQUELETTE = /* glsl */ `
+#include <common>
+#include <skinning_pars_vertex>
+uniform vec3 uCouleur;
+varying vec3 vW; varying vec3 vN; varying vec3 vC; varying vec2 vUv;
+void main() {
+  #include <beginnormal_vertex>
+  #include <skinbase_vertex>
+  #include <skinnormal_vertex>
+  #include <begin_vertex>
+  #include <skinning_vertex>
+  vec4 w = modelMatrix * vec4(transformed, 1.0);
+  vW = w.xyz; vN = normalize(mat3(modelMatrix) * objectNormal);
+  #ifdef USE_COLOR
+  vC = color.rgb;
+  #else
+  vC = uCouleur;
+  #endif
+  gl_Position = projectionMatrix * viewMatrix * w;
+}`;
+export function materiauNuitSquelette(couleur = null) {
+  return new THREE.ShaderMaterial({
+    uniforms: { ...UN, uNeige: { value: 0 }, uCarte: { value: null }, uAvecCarte: { value: 0 }, uEncre: { value: col('#3A2416') }, uCouleur: { value: new THREE.Color(couleur || '#FFFFFF') } },
+    vertexShader: NUIT_VERT_SQUELETTE,
+    fragmentShader: NUIT_FRAG,
+    vertexColors: !couleur,
+  });
+}
+
 // Surfaces qui émettent leur propre lumière (vitres allumées, ampoules, lanternes).
 const EMISSIF_FRAG = /* glsl */ `
 uniform float uTemps; uniform float uIntensite; uniform float uRespire; uniform float uMouvement; uniform float uScintille;
@@ -1857,6 +1888,7 @@ export function construireLapin({ x, y, z, ry, e, gris = 0.55 }, { pose = 'couch
   lapin.scale.setScalar(e);
   // Ombre de contact douce et zone de toucher généreuse (invisible).
   const ombre = new THREE.Mesh(new THREE.CircleGeometry(0.058, 12), new THREE.MeshBasicMaterial({ color: 0x1a2040, transparent: true, opacity: 0.25, depthWrite: false }));
+  ombre.name = 'ombre';
   ombre.rotation.x = -Math.PI / 2;
   ombre.position.y = 0.002;
   ombre.scale.set(0.9, 1.25, 1);
