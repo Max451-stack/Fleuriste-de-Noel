@@ -956,3 +956,19 @@ body.app .titre, body.app .actions { display: none; }
 }
 .rond-maison:active { scale: 0.95; }
 .rond-maison:focus-visible { outline: 3px solid rgba(201, 162, 117, 0.85); outline-offset: 2px; }
+
+/* ---------- Le coin du lapin (toucher le lapin sur l'accueil) : bouton Maison en haut à gauche, « Offrir une fleur » en bas.
+   Le titre et « Copier mon lien » de l'accueil s'effacent pendant la visite. ---------- */
+.en-coin .maison-entete, .en-coin .maison-lien, .en-coin .maison-couche { display: none; }
+.coin-ui { position: absolute; inset: 0; z-index: 4; pointer-events: none; }
+.coin-maison { position: absolute; top: calc(14px + env(safe-area-inset-top)); left: 12px; animation: coin-fondu 0.35s ease-out; }
+.coin-fleur {
+  position: absolute; left: 50%; bottom: calc(34px + env(safe-area-inset-bottom)); translate: -50% 0; display: flex; align-items: center; gap: 10px;
+  height: 56px; padding: 0 22px 0 16px; border: 0; border-radius: 28px; background: #3F5E4A; color: #F6EEDF; font: 700 16px Georgia, 'Times New Roman', serif;
+  box-shadow: 0 8px 22px rgba(40, 60, 45, 0.35); cursor: pointer; pointer-events: auto; white-space: nowrap; animation: coin-fondu 0.35s ease-out;
+}
+.coin-fleur:active { scale: 0.97; }
+.coin-fleur-image { width: 18px; height: 18px; border-radius: 50%; background: radial-gradient(circle at 50% 50%, #FFD98C 0 28%, #E07E6E 30% 100%); box-shadow: 0 0 0 2px rgba(246, 238, 223, 0.35); }
+@keyframes coin-fondu { from { opacity: 0; } to { opacity: 1; } }
+.coin-ui.calme .coin-maison, .coin-ui.calme .coin-fleur { animation: none; }
+@media (prefers-reduced-motion: reduce) { .coin-maison, .coin-fleur { animation: none; } }

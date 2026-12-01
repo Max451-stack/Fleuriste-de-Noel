@@ -3,9 +3,12 @@
 // avant d'ouvrir la scène du jour (et refait le chemin à l'envers au retour). Le rendu s'arrête quand l'accueil est caché.
 // Les fleurs des jardinières et les bouquets de la vitrine sont des rendus de la scène principale (main.js), posés
 // sur des panneaux un par un après l'affichage. Le 24 décembre, la caméra entre dans la vitrine (scène finale).
+// Toucher le lapin : la caméra s'approche de lui, puis son coin s'ouvre (js/coin-lapin.js) ; le bouton Maison ramène à
+// l'accueil (la caméra recule). Le lapin passe par js/lapin.js (modèle de Blender s'il est livré, sinon le lapin actuel).
 
 import * as THREE from 'three';
 import { construireMaison, UN } from './maison.js';
+import { creerLapin, tenuesDuJour } from './lapin.js';
 
 const CIBLE = new THREE.Vector3(0, 1.5, 0.2);
 const AZ = THREE.MathUtils.degToRad(-9);
@@ -13,6 +16,10 @@ const EL = THREE.MathUtils.degToRad(6);
 const DUREE = 0.7; // secondes : approche ou recul de la caméra
 const DUREE_FINALE = 1.6; // secondes : entrée dans la vitrine, le 24 décembre
 const DOIGT = 44; // px CSS : taille minimale d'une zone à toucher
+const CARESSES_BINKY = 4; // caresses avant un binky
+const BINKY_MIN = 10; // secondes entre deux binkies
+const P = new URLSearchParams(location.search);
+const IPS = P.has('ips') || P.has('debug');
 
 const lisse = (s) => (s < 0.5 ? 4 * s * s * s : 1 - Math.pow(-2 * s + 2, 3) / 2);
 
@@ -31,7 +38,11 @@ export function creerAccueilMaison(conteneur, { options = {}, calme = false, qua
   let maison = null;
   let cleEtats = '';
   let visible = false;
-  let mode = 'repos'; // 'repos' (vue d'ensemble, légère dérive) | 'proche' (devant une fenêtre ou la vitrine) | 'finale'
+  let mode = 'repos'; // 'repos' (vue d'ensemble, légère dérive) | 'proche' (devant une fenêtre, la vitrine ou le lapin) | 'finale' | 'coin'
+  let lapinAccueil = null; // interface de js/lapin.js pour le lapin de la maison
+  let coin = null; // le coin du lapin (construit à la première visite)
+  const jourCoin = options.coin?.jour ?? 0;
+  renderer.domElement.style.touchAction = 'none';
   let transition = null; // { de: {pos, cible}, vers: {pos, cible}, t, duree, fin }
   const repos = { pos: new THREE.Vector3(), cible: CIBLE.clone(), d: 6 };
   const regard = CIBLE.clone();
@@ -45,6 +56,34 @@ export function creerAccueilMaison(conteneur, { options = {}, calme = false, qua
   boutonRetour.hidden = true;
   conteneur.parentElement.appendChild(boutonRetour);
   boutonRetour.addEventListener('click', () => sortirFinale());
+
+  // Interface du coin du lapin : le bouton Maison (en haut à gauche) et « Offrir une fleur » (en bas, si une fleur est posée
+  // aujourd'hui).
+  const coinUi = document.createElement('div');
+  coinUi.className = 'coin-ui';
+  coinUi.classList.toggle('calme', Boolean(reduit));
+  coinUi.hidden = true;
+  const coinMaison = document.createElement('button');
+  coinMaison.type = 'button';
+  coinMaison.className = 'rond-maison coin-maison';
+  coinMaison.setAttribute('aria-label', 'Retour à la maison');
+  coinMaison.innerHTML = '<svg class="icone" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 11.2 L12 4 L20.5 11.2"/><path d="M6 9.6 V20 H18 V9.6"/><path d="M10 20 V14.6 H14 V20"/></svg>';
+  const coinFleur = document.createElement('button');
+  coinFleur.type = 'button';
+  coinFleur.className = 'coin-fleur';
+  coinFleur.innerHTML = '<span class="coin-fleur-image" aria-hidden="true"></span><span>Offrir une fleur</span>';
+  coinUi.append(coinMaison, coinFleur);
+  conteneur.parentElement.appendChild(coinUi);
+  coinMaison.addEventListener('click', () => revenirDuCoin());
+  coinFleur.addEventListener('click', () => {
+    if (!coin || coin.fleurEnCours) return;
+    const f = options.coin?.fleurDuJour?.();
+    if (!f) return;
+    coin.offrirFleur(options.apercu(f.espece, f.couleur, f.role, f.ligne));
+  });
+  const ipsEl = IPS ? document.getElementById('ips') : null;
+  let ipsImages = 0;
+  let ipsT = performance.now();
 
   function posRepos(dAz = 0, dEl = 0, cible = repos.pos) {
     const az = AZ + dAz;
@@ -66,6 +105,7 @@ export function creerAccueilMaison(conteneur, { options = {}, calme = false, qua
       camera.lookAt(regard);
     }
     camera.updateProjectionMatrix();
+    coin?.cadrer(w, h);
   }
 
   function vider(objet) {
@@ -89,8 +129,10 @@ export function creerAccueilMaison(conteneur, { options = {}, calme = false, qua
     if (maison) vider(maison);
     maison = construireMaison({ etats, ferme, ...options, fleursApercu: Boolean(options.apercu) });
     scene.add(maison);
+    lapinAccueil = maison.userData.lapin ? creerLapin(maison.userData.lapin, { calme: reduit, tenues: tenuesDuJour(jourCoin), nuit: true }) : null;
     remplirPanneaux();
-    window.__maison = { triangles: maison.userData.triangles, cellules: maison.userData.cellules.length, camera, renderer, maison, projeter: (v) => v.clone().project(camera), panneauxRestants: () => restants };
+    window.__maison = { triangles: maison.userData.triangles, cellules: maison.userData.cellules.length, camera, renderer, maison, projeter: (v) => v.clone().project(camera), panneauxRestants: () => restants,
+      lapin: () => lapinAccueil, coin: () => coin, mode: () => mode };
   }
 
   // Panneaux à remplir : d'abord les fleurs des jardinières (aperçus de la vraie fleur), puis les bouquets de la vitrine.
@@ -195,11 +237,16 @@ export function creerAccueilMaison(conteneur, { options = {}, calme = false, qua
   }
   renderer.domElement.addEventListener('pointerdown', (ev) => {
     if (!maison || transition || !visible) return;
+    if (mode === 'coin') return toucherCoin(ev);
     const r = renderer.domElement.getBoundingClientRect();
     souris.set(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
     rayon.setFromCamera(souris, camera);
     const lapin = maison.userData.lapin;
-    if (lapin && rayon.intersectObject(lapin, true).length) { lapin.userData.toucher(); return; }
+    if (lapin && rayon.intersectObject(lapin, true).length) {
+      if (options.coin && mode === 'repos') allerAuCoin();
+      else if (!options.coin) lapinAccueil?.toucher();
+      return;
+    }
     const v = maison.userData.vitrine;
     if (mode === 'finale') {
       // Dans la vitrine : toucher un des 4 vases montre sa ligne.
@@ -217,6 +264,94 @@ export function creerAccueilMaison(conteneur, { options = {}, calme = false, qua
     }
     if (v?.centre && dedans(rectEcran(v.centre, v.demiLargeur, v.demiHauteur), ev.clientX, ev.clientY)) quandVitrine?.(v.vases ? vaseSous(ev.clientX, v) : undefined);
   });
+
+  // ---------- Le coin du lapin ----------
+  let coinPret = null;
+  function preparerCoin() {
+    coinPret ||= import('./coin-lapin.js').then((m) => {
+      coin = m.construireCoin({ jour: jourCoin, calme: reduit });
+      coin.cadrer(conteneur.clientWidth || innerWidth, conteneur.clientHeight || innerHeight);
+      return coin;
+    });
+    return coinPret;
+  }
+  // Vue de la caméra devant le lapin de la maison (même approche que pour une fenêtre).
+  function vueLapin() {
+    const l = maison.userData.lapin;
+    const b = new THREE.Box3().setFromObject(l);
+    const c = b.getCenter(new THREE.Vector3());
+    const tv = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+    const d = ((b.max.x - b.min.x) * 3.2) / (2 * tv * camera.aspect);
+    return { pos: c.clone().add(new THREE.Vector3(0, d * 0.25, d)), cible: c };
+  }
+  async function allerAuCoin() {
+    const pret = preparerCoin();
+    mode = 'proche';
+    await Promise.all([animerVers(vueLapin()), pret]);
+    mode = 'coin';
+    caresse = { trait: null, active: false, dernier: 0, nombre: 0, binky: -Infinity };
+    coin.lapin.jouer('repos');
+    conteneur.parentElement.classList.add('en-coin');
+    coinFleur.hidden = !options.coin?.fleurDuJour?.();
+    coinUi.hidden = false;
+  }
+  function revenirDuCoin() {
+    if (mode !== 'coin') return Promise.resolve();
+    coinUi.hidden = true;
+    conteneur.parentElement.classList.remove('en-coin');
+    mode = 'proche';
+    const v = vueLapin();
+    camera.position.copy(v.pos);
+    regard.copy(v.cible);
+    camera.lookAt(regard);
+    return animerVers({ pos: posRepos(), cible: CIBLE.clone() }).then(() => { mode = 'repos'; derive = 0; });
+  }
+  // Caresse : glisser le doigt sur lui joue « caresse » tant que le doigt bouge ; un toucher sans glisser : bond (trois
+  // d'affilée : l'haltère) ; après quatre caresses, un binky (au plus un toutes les 10 secondes).
+  let caresse = { trait: null, active: false, dernier: 0, nombre: 0, binky: -Infinity };
+  const surLapinCoin = (ev) => {
+    const r = renderer.domElement.getBoundingClientRect();
+    souris.set(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
+    rayon.setFromCamera(souris, coin.camera);
+    return rayon.intersectObject(coin.lapin.objet, true).length > 0;
+  };
+  function toucherCoin(ev) {
+    if (!coin || !surLapinCoin(ev)) return;
+    caresse.trait = { x: ev.clientX, y: ev.clientY, glisse: false, id: ev.pointerId };
+    renderer.domElement.setPointerCapture?.(ev.pointerId);
+  }
+  renderer.domElement.addEventListener('pointermove', (ev) => {
+    if (mode !== 'coin' || !caresse.trait || ev.pointerId !== caresse.trait.id) return;
+    const tr = caresse.trait;
+    if (!tr.glisse && Math.hypot(ev.clientX - tr.x, ev.clientY - tr.y) > 8) tr.glisse = true;
+    if (!tr.glisse || coin.fleurEnCours) return;
+    caresse.dernier = performance.now();
+    if (!caresse.active) {
+      caresse.active = true;
+      coin.lapin.jouer('caresse');
+    }
+  });
+  const finTrait = (ev) => {
+    if (mode !== 'coin' || !caresse.trait || ev.pointerId !== caresse.trait.id) return;
+    const tr = caresse.trait;
+    caresse.trait = null;
+    if (coin.fleurEnCours) return;
+    if (!tr.glisse) {
+      caresse.active = false;
+      coin.lapin.toucher();
+      return;
+    }
+    caresse.nombre++;
+    const t = performance.now() / 1000;
+    if (caresse.nombre >= CARESSES_BINKY && t - caresse.binky >= BINKY_MIN) {
+      caresse.nombre = 0;
+      caresse.binky = t;
+      caresse.active = false;
+      coin.lapin.jouer('binky');
+    }
+  };
+  renderer.domElement.addEventListener('pointerup', finTrait);
+  renderer.domElement.addEventListener('pointercancel', finTrait);
 
   // ---------- Caméra : approche d'une fenêtre ou de la vitrine, retour ----------
   function vueFenetre(jour) {
@@ -297,7 +432,27 @@ export function creerAccueilMaison(conteneur, { options = {}, calme = false, qua
     const dt = Math.min(horloge.getDelta(), 0.05);
     if (!visible || !maison) return;
     UN.uTemps.value += dt;
-    maison.userData.lapin?.userData.animer(dt);
+    if (ipsEl) {
+      ipsImages++;
+      const m = performance.now();
+      if (m - ipsT > 500) {
+        ipsEl.hidden = false;
+        ipsEl.textContent = `${Math.round((ipsImages * 1000) / (m - ipsT))} i/s · ${renderer.info.render.triangles.toLocaleString('fr-FR')} triangles`;
+        ipsImages = 0;
+        ipsT = m;
+      }
+    }
+    if (mode === 'coin' && coin) {
+      // Fin d'une caresse : le doigt ne bouge plus depuis un instant.
+      if (caresse.active && performance.now() - caresse.dernier > 350) {
+        caresse.active = false;
+        coin.lapin.jouer('repos');
+      }
+      coin.animer(dt);
+      renderer.render(coin.scene, coin.camera);
+      return;
+    }
+    lapinAccueil?.animer(dt);
     maison.userData.animer?.(dt);
     if (transition) {
       transition.t = Math.min(1, transition.t + dt / transition.duree);
@@ -330,12 +485,17 @@ export function creerAccueilMaison(conteneur, { options = {}, calme = false, qua
       visible = v;
       conteneur.parentElement.hidden = !v;
       if (v) cadrer();
-      else boutonRetour.hidden = true;
+      else {
+        boutonRetour.hidden = true;
+        coinUi.hidden = true;
+      }
     },
     versFenetre,
     versVitrine,
     sceneFinale,
     revenirDe,
+    allerAuCoin,
+    revenirDuCoin,
     renderer,
     camera,
     get maison() {
