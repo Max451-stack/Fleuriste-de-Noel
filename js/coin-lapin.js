@@ -1,6 +1,6 @@
 // Le coin du lapin : un petit décor à lui, dans l'esprit de la maison (panier et coussin, foin, gamelle, carotte, petite
-// fenêtre de nuit, guirlande), sous une lumière chaude avec un contre-jour doux qui dessinera le bord de la fourrure du
-// futur modèle. On y arrive en touchant le lapin sur l'accueil ; le bouton Maison ramène à l'accueil.
+// fenêtre de nuit, guirlande), sous une lumière chaude avec un contre-jour doux qui dessine le bord de la fourrure.
+// On y arrive en touchant le lapin sur l'accueil ; le bouton Maison ramène à l'accueil.
 // Bonus seulement (aucune jauge, aucun besoin, rien qui baisse si on ne vient pas) : caresse, binky, fleur offerte.
 
 import * as THREE from 'three';
@@ -19,6 +19,10 @@ const PLACE_LAPIN = { x: 0.02, z: 0.0, ry: -0.42, e: 2.5 }; // sur le coussin, d
 const RENIFLE_MIN = 1.0;
 const TAILLE_FLEUR = 0.15; // taille de la petite fleur offerte, en vraie grandeur
 const GRIGNOTE_MIN = 2.2;
+const COUCHES = 16; // couches de poils dans le coin (aucune sur l'accueil, où il est petit)
+const COUCHES_PEINE = 12; // si le téléphone passe sous 30 images par seconde
+// Balance des blancs de la fourrure : la lumière du coin est très chaude ; sans elle, le lapin gris et blanc paraît beige.
+const TEINTE_FOURRURE = [0.85, 1.0, 1.35];
 
 // Couleurs de sommet (une couleur par pièce, avec une petite variation pour le bois et l'osier).
 function teinter(g, couleur, variation = null) {
@@ -139,7 +143,28 @@ export function construireCoin({ jour = 0, calme = false } = {}) {
   const matLapin = () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0 });
   const secours = construireLapin({ ...v, x: PLACE_LAPIN.x, y: dessusCoussin - 0.012, z: PLACE_LAPIN.z, ry: PLACE_LAPIN.ry, e: PLACE_LAPIN.e }, { materiau: matLapin, paupieres: true, noeud: jour >= 22 });
   scene.add(secours);
-  const lapin = creerLapin(secours, { calme, tenues: tenuesDuJour(jour) });
+  // Fourrure en couches : 16, ou 12 si le téléphone passe sous 30 images par seconde ; ?poils=N les fixe (essais).
+  const pp = new URLSearchParams(location.search).get('poils');
+  const couchesFixees = pp !== null && pp !== '' ? Math.max(0, Math.min(32, Math.round(Number(pp)) || 0)) : null;
+  const lapin = creerLapin(secours, { calme, tenues: tenuesDuJour(jour), couches: couchesFixees ?? COUCHES, teinte: new THREE.Color(...TEINTE_FOURRURE) });
+  const mesure = { debut: 0, images: 0, dernier: 0, fini: couchesFixees !== null };
+  function surveillerFluidite() {
+    if (mesure.fini || !lapin.modele) return;
+    const m = performance.now();
+    // Après une pause (retour au coin), on attend une seconde avant de compter.
+    if (m - mesure.dernier > 500) { mesure.debut = m + 1000; mesure.images = 0; }
+    mesure.dernier = m;
+    if (m < mesure.debut) return;
+    mesure.images++;
+    if (m - mesure.debut < 2000) return;
+    if ((mesure.images * 1000) / (m - mesure.debut) < 30) {
+      lapin.couches(COUCHES_PEINE);
+      mesure.fini = true;
+    } else {
+      mesure.debut = m;
+      mesure.images = 0;
+    }
+  }
 
   // Cadrage téléphone : le panier au tiers bas, le foin, la gamelle et la carotte dans l'image, le mur et la fenêtre au-dessus.
   const regard = new THREE.Vector3(0.0, 0.2, 0.08);
@@ -216,6 +241,7 @@ export function construireCoin({ jour = 0, calme = false } = {}) {
     offrirFleur,
     get fleurEnCours() { return Boolean(fleur); },
     animer(dt) {
+      surveillerFluidite();
       lapin.animer(dt);
       animerFleur(dt);
       if (!calme) {
