@@ -207,15 +207,16 @@ export function construireCoin({ jour = 0, calme = false, apercu = null, imageBo
   toileBouquet.position.set(K + 0.019, CA.y, CA.z);
   toileBouquet.rotation.y = Math.PI / 2;
   scene.add(toileBouquet);
-  const urlBouquet = imageBouquet?.();
-  if (urlBouquet) {
+  // L'image arrive tout de suite (une adresse) ou un peu plus tard (une promesse : un bouquet peint à rendre).
+  Promise.resolve(imageBouquet?.()).then((urlBouquet) => {
+    if (!urlBouquet) return;
     new THREE.TextureLoader().load(urlBouquet, (t) => {
       t.colorSpace = THREE.SRGBColorSpace;
       toileBouquet.material.map = t;
       toileBouquet.material.visible = true;
       toileBouquet.material.needsUpdate = true;
     });
-  }
+  }).catch((e) => console.warn('coin : image du bouquet impossible', e));
 
   // ---------- Le décor procédural : le secours tant que le décor cuit n'est pas là (ou s'il ne peut pas se charger) ----------
   function decorProcedural() {
