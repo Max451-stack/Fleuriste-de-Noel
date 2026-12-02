@@ -1,13 +1,16 @@
 // Le coin du lapin : un vrai coin de l'arrière-boutique du fleuriste (deux murs crème et vert sauge à angle droit,
-// plancher miel), vu de trois quarts en plongée : son panier sur un tapis vert sapin, des seaux de fleurs du site, une
-// branche de houx, une étagère (pots, arrosoir, rubans), une suspension, la petite image du bouquet en cours encadrée, la
-// guirlande lumineuse et une fenêtre sur la nuit. Lumière : la lampe chaude, un clair de lune bleuté par la fenêtre, un
-// contre-jour doux qui dessine le bord de la fourrure. On y arrive en touchant le lapin sur l'accueil ; le bouton Maison
+// plancher miel), vu de trois quarts en plongée : son panier sur un tapis vert sapin, des seaux de fleurs, du houx, une
+// étagère, une suspension, la petite image du bouquet en cours encadrée, la guirlande et une fenêtre sur la nuit.
+// Le décor vient de Blender (assets/coin/coin.glb), la lumière déjà dans ses textures (ombres douces, lumière qui rebondit,
+// lampe chaude, clair de lune) ; tant qu'il n'est pas chargé, ou s'il ne peut pas l'être, un décor procédural le remplace.
+// Restent dynamiques : le lapin (lumières et environnement du banc d'essai, plus la lampe et la lune), le coussin de la
+// semaine, l'image du bouquet, la fleur offerte. On y arrive en touchant le lapin sur l'accueil ; le bouton Maison
 // ramène à l'accueil.
 // Bonus seulement (aucune jauge, aucun besoin, rien qui baisse si on ne vient pas) : caresse, binky, fleur offerte.
 
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { construireLapin, VARIANTES_LAPIN } from './maison.js';
 import { creerLapin, tenuesDuJour } from './lapin.js';
 
@@ -38,9 +41,10 @@ const HAUT = 2.0; // hauteur des murs
 const LONG = 2.6; // longueur des murs et du plancher
 const LAMBRIS = 0.36; // hauteur du lambris vert sauge
 const PLACE_LAPIN = { x: 0.02, z: 0.0, e: 2.5 }; // sur le coussin
-// Caméra : de trois quarts (dans l'axe du coin), en plongée de 30° ; le lapin de trois quarts vers nous (comme avant).
+// Caméra : de trois quarts (dans l'axe du coin), en plongée de 18° (le point de vue de la cuisson du décor) ; le lapin de
+// trois quarts vers nous.
 const AZIMUT = Math.PI / 4;
-const PLONGEE = THREE.MathUtils.degToRad(30);
+const PLONGEE = THREE.MathUtils.degToRad(18);
 const RY_LAPIN = AZIMUT - 0.42;
 const LARGEUR_LAPIN = 0.31; // largeur du lapin vu de trois quarts (vraie grandeur), pour qu'il occupe 45 % de la largeur
 const PART_LARGEUR = 0.45;
@@ -51,8 +55,42 @@ const TAILLE_FLEUR = 0.15; // taille de la petite fleur offerte, en vraie grande
 const GRIGNOTE_MIN = 2.2;
 const COUCHES = 16; // couches de poils dans le coin (aucune sur l'accueil, où il est petit)
 const COUCHES_PEINE = 12; // si le téléphone passe sous 30 images par seconde
-// Balance des blancs de la fourrure sous la lampe chaude (le gris du dos doit rester un gris neutre).
-const TEINTE_FOURRURE = [0.82, 1.0, 1.24];
+
+// ---------- Le décor cuit (Blender) ----------
+// Deux maillages, « grand » (murs, lambris, plancher, tapis) et « objets » (panier garni, seaux, étagère, fenêtre, cadre,
+// gamelle, suspension, guirlande, couronne, fleurs séchées), en matières sans éclairage (la lumière est dans les textures),
+// aux coordonnées du coin ; des points vides donnent la place de l'image du bouquet et de la lampe.
+// Préchargé par l'accueil quand il est au repos, pour être prêt quand on touche le lapin.
+const URL_DECOR = new URL('../assets/coin/coin.glb', import.meta.url).href;
+let decorPromesse = null;
+let decorCharge = null;
+// Rendu tonal « neutre » du coin gardé (la cuisson est faite pour lui), textures en sRGB, netteté du plancher au maximum
+// du téléphone ; aucune lumière ni environnement sur ces maillages (matières sans éclairage).
+function preparerDecor(gltf, renderer) {
+  if (!renderer || gltf.userData.pret) return;
+  gltf.userData.pret = true;
+  const max = renderer.capabilities.getMaxAnisotropy();
+  gltf.scene.traverse((o) => {
+    if (!o.isMesh) return;
+    if (!o.material.isMeshBasicMaterial) o.material = new THREE.MeshBasicMaterial({ map: o.material.map, name: o.material.name });
+    o.material.toneMapped = true;
+    const t = o.material.map;
+    if (t) {
+      t.colorSpace = THREE.SRGBColorSpace;
+      t.anisotropy = max;
+      t.needsUpdate = true;
+      renderer.initTexture(t);
+    }
+  });
+}
+export function prechargerDecor(renderer = null) {
+  decorPromesse ||= import('three/addons/loaders/GLTFLoader.js')
+    .then(({ GLTFLoader }) => new GLTFLoader().loadAsync(URL_DECOR))
+    .then((g) => { decorCharge = g; return g; })
+    .catch((e) => { console.warn('coin : décor de Blender indisponible, le décor procédural reste', e); return null; });
+  if (renderer) decorPromesse.then((g) => g && preparerDecor(g, renderer));
+  return decorPromesse;
+}
 
 // Couleurs de sommet (une couleur par pièce, avec une petite variation pour le bois et l'osier).
 function teinter(g, couleur, variation = null) {
@@ -138,56 +176,21 @@ function toileCoussin(motif) {
 }
 
 // apercu(espece, couleur, role, ligne) : petite image d'une fleur du site ; imageBouquet() : petite image du bouquet en
-// cours (ou null).
-export function construireCoin({ jour = 0, calme = false, apercu = null, imageBouquet = null } = {}) {
+// cours (ou null) ; renderer : celui de l'accueil (pour l'environnement).
+export function construireCoin({ jour = 0, calme = false, apercu = null, imageBouquet = null, renderer = null } = {}) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(C.creme);
+  // Environnement du banc d'essai (une pièce claire, floutée) : les reflets des yeux, la douceur de la fourrure.
+  if (renderer) {
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    scene.environmentIntensity = 0.5;
+    pmrem.dispose();
+  }
   const camera = new THREE.PerspectiveCamera(40, 1, 0.05, 30);
-  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, metalness: 0 });
-  const geos = []; // décor éclairé (une seule matière)
-  const lumineux = []; // ce qui brille par soi-même : ciel de nuit, lune, neige, ampoules (une seule matière)
-  const rng = (() => { let s = 7; return () => ((s = (s * 16807) % 2147483647) / 2147483647); })();
-  const nuance = (hex, a = 0.05) => () => new THREE.Color(hex).offsetHSL(0, 0, (rng() - 0.5) * a);
-
-  // ---------- Les deux murs : lambris vert sauge en bas (planches), crème au-dessus, une moulure entre les deux ----------
-  geos.push(teinter(place(new THREE.BoxGeometry(0.04, HAUT - LAMBRIS, LONG), K - 0.02, LAMBRIS + (HAUT - LAMBRIS) / 2, K + LONG / 2), C.creme));
-  geos.push(teinter(place(new THREE.BoxGeometry(LONG, HAUT - LAMBRIS, 0.04), K + LONG / 2, LAMBRIS + (HAUT - LAMBRIS) / 2, K - 0.02), C.cremeOmbre));
-  geos.push(teinter(place(new THREE.BoxGeometry(0.02, LAMBRIS, LONG), K - 0.01, LAMBRIS / 2, K + LONG / 2), C.saugeFonce));
-  geos.push(teinter(place(new THREE.BoxGeometry(LONG, LAMBRIS, 0.02), K + LONG / 2, LAMBRIS / 2, K - 0.01), C.saugeFonce));
-  for (let i = 0; i < LONG / 0.1; i++) {
-    const s = i % 2 ? C.sauge : C.saugeClair;
-    geos.push(teinter(place(new THREE.BoxGeometry(0.014, LAMBRIS - 0.01, 0.094), K + 0.007, LAMBRIS / 2, K + 0.05 + i * 0.1), s));
-    geos.push(teinter(place(new THREE.BoxGeometry(0.094, LAMBRIS - 0.01, 0.014), K + 0.05 + i * 0.1, LAMBRIS / 2, K + 0.007), s));
-  }
-  geos.push(teinter(place(new THREE.BoxGeometry(0.04, 0.028, LONG), K + 0.02, LAMBRIS + 0.012, K + LONG / 2), C.moulure));
-  geos.push(teinter(place(new THREE.BoxGeometry(LONG, 0.028, 0.04), K + LONG / 2, LAMBRIS + 0.012, K + 0.02), C.moulure));
-  // Plinthes.
-  geos.push(teinter(place(new THREE.BoxGeometry(0.03, 0.05, LONG), K + 0.022, 0.025, K + LONG / 2), C.saugeFonce));
-  geos.push(teinter(place(new THREE.BoxGeometry(LONG, 0.05, 0.03), K + LONG / 2, 0.025, K + 0.022), C.saugeFonce));
-
-  // ---------- Plancher miel ----------
-  for (let i = 0; i < LONG / 0.15; i++) {
-    const z = K + 0.075 + i * 0.15;
-    const ton = [C.miel, C.mielClair, C.mielFonce][i % 3];
-    // Deux planches par rang, aboutées à des endroits différents.
-    const coupe = 0.4 + ((i * 0.37) % 1) * 1.4;
-    geos.push(teinter(place(new THREE.BoxGeometry(coupe - 0.003, 0.03, 0.146), K + coupe / 2, -0.015, z), ton, nuance(ton, 0.03)));
-    geos.push(teinter(place(new THREE.BoxGeometry(LONG - coupe - 0.003, 0.03, 0.146), K + coupe + (LONG - coupe) / 2, -0.015, z), ton, nuance(ton, 0.03)));
-  }
-  geos.push(teinter(place(new THREE.BoxGeometry(LONG, 0.02, LONG), K + LONG / 2, -0.02, K + LONG / 2), C.joint));
-
-  // ---------- Tapis vert sapin sous le panier ----------
-  geos.push(teinter(place(new THREE.CylinderGeometry(0.47, 0.47, 0.008, 40), PLACE_LAPIN.x, 0.004, PLACE_LAPIN.z), C.tapis));
-  geos.push(teinter(place(new THREE.RingGeometry(0.4, 0.43, 40), PLACE_LAPIN.x, 0.0085, PLACE_LAPIN.z, -Math.PI / 2), C.tapisBord));
-
-  // ---------- Panier d'osier ----------
-  const RP = 0.27;
+  // ---------- Ce qui reste dynamique avec les deux décors : le coussin de la semaine, l'image du bouquet ----------
+  const RP = 0.27; // panier
   const basPanier = 0.008;
-  for (let k = 0; k < 4; k++) {
-    geos.push(teinter(place(new THREE.CylinderGeometry(RP + 0.005 * k, RP + 0.005 * (k - 1), 0.03, 28, 1, true), PLACE_LAPIN.x, basPanier + 0.016 + k * 0.028, PLACE_LAPIN.z), k % 2 ? C.osier : C.osierFonce));
-  }
-  geos.push(teinter(place(new THREE.TorusGeometry(RP + 0.02, 0.018, 6, 30), PLACE_LAPIN.x, basPanier + 0.124, PLACE_LAPIN.z, Math.PI / 2), C.osierFonce));
-  geos.push(teinter(place(new THREE.CylinderGeometry(RP, RP, 0.01, 28), PLACE_LAPIN.x, basPanier + 0.005, PLACE_LAPIN.z), C.osierFonce));
   const dessusCoussin = basPanier + 0.112;
   // Coussin : sa propre toile (le motif de la semaine), projetée du dessus.
   const gC = new THREE.SphereGeometry(1, 36, 14);
@@ -197,107 +200,9 @@ export function construireCoin({ jour = 0, calme = false, apercu = null, imageBo
   for (let i = 0; i < pc.count; i++) uv.setXY(i, (pc.getX(i) - PLACE_LAPIN.x) / (RP * 2) + 0.5, (pc.getZ(i) - PLACE_LAPIN.z) / (RP * 2) + 0.5);
   const coussin = new THREE.Mesh(gC, new THREE.MeshStandardMaterial({ map: toileCoussin(COUSSINS[semaineDe(jour)]), roughness: 0.95, metalness: 0 }));
   scene.add(coussin);
-
-  // ---------- Seaux en zinc (fleurs du site) et le seau du houx ----------
-  const seau = (x, z, r, h) => {
-    const profil = [[0, 0], [r * 0.78, 0], [r * 0.8, 0.01], [r, h], [r * 1.04, h], [r * 1.04, h - 0.012], [r * 0.95, h - 0.01]].map(([a, b]) => new THREE.Vector2(a, b));
-    geos.push(teinter(place(new THREE.LatheGeometry(profil, 20), x, 0, z), C.zinc, (v) => new THREE.Color(v.y > h - 0.02 || v.y < 0.02 ? C.zincFonce : C.zinc).offsetHSL(0, 0, Math.sin(Math.atan2(v.z - z, v.x - x) * 3) * 0.03)));
-    geos.push(teinter(place(new THREE.CylinderGeometry(r * 0.96, r * 0.96, 0.004, 20), x, h - 0.03, z), C.terreSombre));
-    for (const s of [-1, 1]) geos.push(teinter(place(new THREE.TorusGeometry(0.018, 0.0035, 4, 8), x + s * r * 1.02, h - 0.04, z, 0, Math.PI / 2 + AZIMUT, 0), C.zincFonce));
-  };
-  for (const s of SEAUX) seau(s.x, s.z, s.r, s.h);
-  // Houx : une branche dans un petit seau, dans l'angle (feuilles vernies et baies rouges).
-  const HX = { x: -0.5, z: -0.48, r: 0.06, h: 0.15 };
-  seau(HX.x, HX.z, HX.r, HX.h);
-  for (let b = 0; b < 3; b++) {
-    const a = (b / 3) * Math.PI * 2 + 0.4;
-    const inc = 0.35 + b * 0.12;
-    const L = 0.2 + b * 0.04;
-    const pied = new THREE.Vector3(HX.x, HX.h - 0.03, HX.z);
-    const dir = new THREE.Vector3(Math.sin(inc) * Math.cos(a), Math.cos(inc), Math.sin(inc) * Math.sin(a));
-    const milieu = pied.clone().addScaledVector(dir, L / 2);
-    const tige = new THREE.CylinderGeometry(0.003, 0.004, L, 5);
-    tige.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir));
-    tige.translate(milieu.x, milieu.y, milieu.z);
-    geos.push(teinter(tige, C.tige));
-    for (let f = 0; f < 7; f++) {
-      const t = 0.3 + f * 0.11;
-      const p = pied.clone().addScaledVector(dir, L * t);
-      const cote = f % 2 ? 1 : -1;
-      const feuille = new THREE.SphereGeometry(1, 6, 3);
-      feuille.scale(0.03, 0.005, 0.014);
-      // Bord piquant : les sommets du tour alternent dedans et dehors.
-      const fp = feuille.attributes.position;
-      for (let i = 0; i < fp.count; i++) {
-        const ang = Math.atan2(fp.getZ(i), fp.getX(i));
-        const k = 1 + 0.28 * Math.cos(ang * 5);
-        fp.setXYZ(i, fp.getX(i) * k, fp.getY(i), fp.getZ(i) * k);
-      }
-      feuille.computeVertexNormals();
-      feuille.rotateZ(0.5 * cote);
-      feuille.rotateY(a + cote * 1.2 + f);
-      feuille.translate(p.x + Math.cos(a + cote * 1.4) * 0.02, p.y, p.z + Math.sin(a + cote * 1.4) * 0.02);
-      geos.push(teinter(feuille, f % 3 ? C.houx : C.houxClair));
-    }
-    const bout = pied.clone().addScaledVector(dir, L * 0.95);
-    for (let k = 0; k < 4; k++) {
-      geos.push(teinter(place(new THREE.SphereGeometry(0.008, 6, 4), bout.x + (k % 2 ? 0.009 : -0.008), bout.y - (k > 1 ? 0.008 : 0), bout.z + (k === 1 ? 0.008 : -0.004)), C.baie));
-    }
-  }
-
-  // ---------- Étagère murale (mur droit) : pots, arrosoir, rouleaux de ruban ----------
-  const ET = { x0: -0.6, x1: -0.1, y: 0.58, p: 0.14 };
-  const dessusEt = ET.y + 0.014;
-  geos.push(teinter(place(new THREE.BoxGeometry(ET.x1 - ET.x0, 0.028, ET.p), (ET.x0 + ET.x1) / 2, ET.y, K + ET.p / 2), C.bois));
-  for (const x of [ET.x0 + 0.06, ET.x1 - 0.06]) {
-    geos.push(teinter(place(new THREE.BoxGeometry(0.018, 0.13, 0.018), x, ET.y - 0.075, K + 0.012), C.boisFonce));
-    geos.push(teinter(place(new THREE.BoxGeometry(0.016, 0.15, 0.016), x, ET.y - 0.06, K + 0.06, Math.PI / 4, 0, 0), C.boisFonce));
-  }
-  const pot = (x, r, h, plante) => {
-    geos.push(teinter(place(new THREE.CylinderGeometry(r, r * 0.78, h, 14), x, dessusEt + h / 2, K + ET.p / 2), C.terre));
-    geos.push(teinter(place(new THREE.CylinderGeometry(r * 1.12, r * 1.12, h * 0.22, 14), x, dessusEt + h * 0.9, K + ET.p / 2), C.terreClair));
-    geos.push(teinter(place(new THREE.CylinderGeometry(r * 0.98, r * 0.98, 0.004, 14), x, dessusEt + h * 0.98, K + ET.p / 2), C.terreSombre));
-    for (let i = 0; i < plante; i++) {
-      const a = (i / plante) * Math.PI * 2;
-      geos.push(teinter(place(new THREE.SphereGeometry(r * (0.55 + rng() * 0.3), 8, 6), x + Math.cos(a) * r * 0.45, dessusEt + h + r * (0.35 + rng() * 0.5), K + ET.p / 2 + Math.sin(a) * r * 0.45), i % 2 ? C.feuille : C.feuilleFonce));
-    }
-  };
-  pot(ET.x0 + 0.06, 0.038, 0.07, 5);
-  pot(ET.x1 - 0.05, 0.03, 0.055, 4);
-  // Arrosoir en zinc : corps, bec, pomme et anse.
-  const AR = { x: ET.x0 + 0.2, z: K + ET.p / 2 };
-  geos.push(teinter(place(new THREE.CylinderGeometry(0.042, 0.048, 0.085, 16), AR.x, dessusEt + 0.0425, AR.z), C.zinc));
-  geos.push(teinter(place(new THREE.CylinderGeometry(0.044, 0.044, 0.008, 16), AR.x, dessusEt + 0.085, AR.z), C.zincFonce));
-  geos.push(teinter(place(new THREE.CylinderGeometry(0.006, 0.011, 0.12, 8), AR.x + 0.075, dessusEt + 0.075, AR.z + 0.02, 0, -0.25, -0.85), C.zinc));
-  geos.push(teinter(place(new THREE.CylinderGeometry(0.016, 0.008, 0.02, 10), AR.x + 0.125, dessusEt + 0.115, AR.z + 0.032, 0, -0.25, -0.85), C.zincFonce));
-  geos.push(teinter(place(new THREE.TorusGeometry(0.034, 0.006, 5, 12, Math.PI), AR.x - 0.005, dessusEt + 0.088, AR.z, 0, 0.3, 0), C.zincFonce));
-  // Rouleaux de ruban debout, et un bout de ruban rouge qui pend devant l'étagère.
-  RUBANS.forEach((c, i) => {
-    const x = ET.x0 + 0.32 + i * 0.034;
-    geos.push(teinter(place(new THREE.CylinderGeometry(0.03, 0.03, 0.028, 16), x, dessusEt + 0.03, K + ET.p / 2, 0, 0, Math.PI / 2), c));
-    geos.push(teinter(place(new THREE.CylinderGeometry(0.011, 0.011, 0.03, 10), x, dessusEt + 0.03, K + ET.p / 2, 0, 0, Math.PI / 2), C.passe));
-  });
-  geos.push(teinter(place(new THREE.BoxGeometry(0.02, 0.13, 0.002), ET.x0 + 0.32, ET.y - 0.06, K + ET.p + 0.002, 0.05, 0, 0.08), RUBANS[0]));
-
-  // ---------- Fenêtre ronde sur la nuit (mur gauche) : le clair de lune entre par là ----------
   const FEN = { z: -0.26, y: 0.72, r: 0.13 };
-  const surMurG = (g, y, z, dx = 0) => place(g, K + 0.006 + dx, y, z, 0, Math.PI / 2, 0);
-  lumineux.push(teinter(surMurG(new THREE.CircleGeometry(FEN.r, 28), FEN.y, FEN.z), C.nuit, (v) => new THREE.Color(v.y > FEN.y + 0.05 ? C.nuitClaire : C.nuit)));
-  lumineux.push(teinter(surMurG(new THREE.CircleGeometry(0.032, 16), FEN.y + 0.06, FEN.z - 0.06, 0.002), C.lune));
-  for (let i = 0; i < 9; i++) {
-    const a = rng() * Math.PI * 2;
-    const r = Math.sqrt(rng()) * 0.12;
-    lumineux.push(teinter(surMurG(new THREE.CircleGeometry(0.004 + rng() * 0.004, 6), FEN.y + Math.sin(a) * r, FEN.z + Math.cos(a) * r, 0.002), C.neige));
-  }
-  geos.push(teinter(place(new THREE.TorusGeometry(FEN.r + 0.012, 0.016, 6, 28), K + 0.01, FEN.y, FEN.z, 0, Math.PI / 2, 0), C.boisFonce));
-  geos.push(teinter(place(new THREE.BoxGeometry(0.01, 0.014, FEN.r * 2), K + 0.012, FEN.y, FEN.z), C.boisFonce));
-  geos.push(teinter(place(new THREE.BoxGeometry(0.01, FEN.r * 2, 0.014), K + 0.012, FEN.y, FEN.z), C.boisFonce));
-  geos.push(teinter(place(new THREE.BoxGeometry(0.05, 0.016, FEN.r * 1.6), K + 0.025, FEN.y - FEN.r - 0.02, FEN.z), C.moulure));
-
-  // ---------- Cadre au mur gauche : la petite image du bouquet en cours ----------
   const CA = { z: -0.57, y: 0.74, l: 0.13, h: 0.19 };
-  geos.push(teinter(place(new THREE.BoxGeometry(0.014, CA.h + 0.03, CA.l + 0.03), K + 0.007, CA.y, CA.z), C.cadre));
-  geos.push(teinter(place(new THREE.BoxGeometry(0.004, CA.h, CA.l), K + 0.016, CA.y, CA.z), C.passe));
+  const LA = { x: -0.06, y: 0.93, z: -0.34 };
   const toileBouquet = new THREE.Mesh(new THREE.PlaneGeometry(CA.l * 0.86, CA.h * 0.86), new THREE.MeshStandardMaterial({ transparent: true, roughness: 0.9, metalness: 0, visible: false }));
   toileBouquet.position.set(K + 0.019, CA.y, CA.z);
   toileBouquet.rotation.y = Math.PI / 2;
@@ -312,92 +217,276 @@ export function construireCoin({ jour = 0, calme = false, apercu = null, imageBo
     });
   }
 
-  // ---------- Gamelle (céramique crème au bord bleu) au bord du tapis ----------
-  const GA = { x: 0.34, z: 0.1 };
-  const profil = [[0.0, 0], [0.07, 0], [0.083, 0.01], [0.09, 0.042], [0.083, 0.044], [0.073, 0.014], [0, 0.014]].map(([x, y]) => new THREE.Vector2(x, y));
-  geos.push(teinter(place(new THREE.LatheGeometry(profil, 20), GA.x, 0.008, GA.z, 0, 0, 0, [0.85, 0.85, 0.85]), C.gamelle, (v) => new THREE.Color(v.y > 0.04 ? C.gamelleBord : C.gamelle)));
-  for (let i = 0; i < 12; i++) {
-    const a = rng() * Math.PI * 2;
-    const r = Math.sqrt(rng()) * 0.047;
-    geos.push(teinter(place(new THREE.SphereGeometry(0.008, 5, 4), GA.x + Math.cos(a) * r, 0.027 + rng() * 0.007, GA.z + Math.sin(a) * r), C.granule));
-  }
+  // ---------- Le décor procédural : le secours tant que le décor cuit n'est pas là (ou s'il ne peut pas se charger) ----------
+  function decorProcedural() {
+    const groupe = new THREE.Group();
+    groupe.name = 'decor-procedural';
+    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, metalness: 0 });
+    const geos = []; // décor éclairé (une seule matière)
+    const lumineux = []; // ce qui brille par soi-même : ciel de nuit, lune, neige, ampoules (une seule matière)
+    const rng = (() => { let s = 7; return () => ((s = (s * 16807) % 2147483647) / 2147483647); })();
+    const nuance = (hex, a = 0.05) => () => new THREE.Color(hex).offsetHSL(0, 0, (rng() - 0.5) * a);
 
-  // ---------- Suspension : la lampe chaude au-dessus du panier ----------
-  const LA = { x: -0.06, y: 0.93, z: -0.34 };
-  geos.push(teinter(place(new THREE.CylinderGeometry(0.003, 0.003, HAUT - LA.y, 4), LA.x, LA.y + (HAUT - LA.y) / 2, LA.z), C.fil));
-  geos.push(teinter(place(new THREE.CylinderGeometry(0.014, 0.014, 0.03, 10), LA.x, LA.y + 0.005, LA.z), C.laiton));
-  const abatJour = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.035, 0.11, 0.11, 24, 1, true),
-    new THREE.MeshStandardMaterial({ color: C.abatJour, emissive: '#FFC27A', emissiveIntensity: 0.55, roughness: 0.9, side: THREE.DoubleSide }),
-  );
-  abatJour.position.set(LA.x, LA.y - 0.05, LA.z);
-  scene.add(abatJour);
-  lumineux.push(place(teinter(new THREE.SphereGeometry(0.03, 12, 8), C.ampoule), LA.x, LA.y - 0.085, LA.z));
+    // ---------- Les deux murs : lambris vert sauge en bas (planches), crème au-dessus, une moulure entre les deux ----------
+    geos.push(teinter(place(new THREE.BoxGeometry(0.04, HAUT - LAMBRIS, LONG), K - 0.02, LAMBRIS + (HAUT - LAMBRIS) / 2, K + LONG / 2), C.creme));
+    geos.push(teinter(place(new THREE.BoxGeometry(LONG, HAUT - LAMBRIS, 0.04), K + LONG / 2, LAMBRIS + (HAUT - LAMBRIS) / 2, K - 0.02), C.cremeOmbre));
+    geos.push(teinter(place(new THREE.BoxGeometry(0.02, LAMBRIS, LONG), K - 0.01, LAMBRIS / 2, K + LONG / 2), C.saugeFonce));
+    geos.push(teinter(place(new THREE.BoxGeometry(LONG, LAMBRIS, 0.02), K + LONG / 2, LAMBRIS / 2, K - 0.01), C.saugeFonce));
+    for (let i = 0; i < LONG / 0.1; i++) {
+      const s = i % 2 ? C.sauge : C.saugeClair;
+      geos.push(teinter(place(new THREE.BoxGeometry(0.014, LAMBRIS - 0.01, 0.094), K + 0.007, LAMBRIS / 2, K + 0.05 + i * 0.1), s));
+      geos.push(teinter(place(new THREE.BoxGeometry(0.094, LAMBRIS - 0.01, 0.014), K + 0.05 + i * 0.1, LAMBRIS / 2, K + 0.007), s));
+    }
+    geos.push(teinter(place(new THREE.BoxGeometry(0.04, 0.028, LONG), K + 0.02, LAMBRIS + 0.012, K + LONG / 2), C.moulure));
+    geos.push(teinter(place(new THREE.BoxGeometry(LONG, 0.028, 0.04), K + LONG / 2, LAMBRIS + 0.012, K + 0.02), C.moulure));
+    // Plinthes.
+    geos.push(teinter(place(new THREE.BoxGeometry(0.03, 0.05, LONG), K + 0.022, 0.025, K + LONG / 2), C.saugeFonce));
+    geos.push(teinter(place(new THREE.BoxGeometry(LONG, 0.05, 0.03), K + LONG / 2, 0.025, K + 0.022), C.saugeFonce));
 
-  // ---------- Guirlande lumineuse le long des deux murs (comme celles de la maison) ----------
-  const fil = [];
-  const ampoules = [];
-  const N = 14;
-  for (let i = 0; i <= N; i++) {
-    // De l'avant du mur gauche jusqu'à l'angle, puis le long du mur droit ; elle pend un peu entre les crochets.
-    const s = i / N;
-    const pente = Math.sin((s * 2 % 1) * Math.PI) * 0.06;
-    const y = 0.98 - pente;
-    const p = s < 0.5 ? new THREE.Vector3(K + 0.02, y, K + (1 - s * 2) * 0.95) : new THREE.Vector3(K + (s * 2 - 1) * 0.95, y, K + 0.02);
-    fil.push(p);
-    if (i > 0 && i < N && i !== N / 2) ampoules.push(teinter(place(new THREE.SphereGeometry(0.013, 8, 6), p.x + (s < 0.5 ? 0.006 : 0), p.y - 0.017, p.z + (s < 0.5 ? 0 : 0.006)), C.ampoule));
-  }
-  geos.push(teinter(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(fil), 40, 0.0025, 4), C.fil));
-  lumineux.push(...ampoules);
+    // ---------- Plancher miel ----------
+    for (let i = 0; i < LONG / 0.15; i++) {
+      const z = K + 0.075 + i * 0.15;
+      const ton = [C.miel, C.mielClair, C.mielFonce][i % 3];
+      // Deux planches par rang, aboutées à des endroits différents.
+      const coupe = 0.4 + ((i * 0.37) % 1) * 1.4;
+      geos.push(teinter(place(new THREE.BoxGeometry(coupe - 0.003, 0.03, 0.146), K + coupe / 2, -0.015, z), ton, nuance(ton, 0.03)));
+      geos.push(teinter(place(new THREE.BoxGeometry(LONG - coupe - 0.003, 0.03, 0.146), K + coupe + (LONG - coupe) / 2, -0.015, z), ton, nuance(ton, 0.03)));
+    }
+    geos.push(teinter(place(new THREE.BoxGeometry(LONG, 0.02, LONG), K + LONG / 2, -0.02, K + LONG / 2), C.joint));
 
-  scene.add(new THREE.Mesh(fusion(geos), mat));
-  scene.add(new THREE.Mesh(fusion(lumineux), new THREE.MeshBasicMaterial({ vertexColors: true })));
+    // ---------- Tapis vert sapin sous le panier ----------
+    geos.push(teinter(place(new THREE.CylinderGeometry(0.47, 0.47, 0.008, 40), PLACE_LAPIN.x, 0.004, PLACE_LAPIN.z), C.tapis));
+    geos.push(teinter(place(new THREE.RingGeometry(0.4, 0.43, 40), PLACE_LAPIN.x, 0.0085, PLACE_LAPIN.z, -Math.PI / 2), C.tapisBord));
 
-  // ---------- Fleurs des seaux : petites images des fleurs du site, chargées une à une ----------
-  const fleursSeaux = [];
-  if (apercu) {
-    const file = [];
-    for (const s of SEAUX) for (const [espece, couleur, dx, taille] of s.fleurs) file.push({ s, espece, couleur, dx, taille });
-    const suivante = () => {
-      const f = file.shift();
-      if (!f) return;
-      let url = '';
-      try { url = apercu(f.espece, f.couleur, 'ligne', 'I'); } catch (e) { console.warn('coin : fleur du seau impossible', e); }
-      if (url) {
-        const t = new THREE.TextureLoader().load(url);
-        t.colorSpace = THREE.SRGBColorSpace;
-        const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, alphaTest: 0.35 }));
-        sp.center.set(0.5, 0.12);
-        sp.scale.setScalar(f.taille);
-        // Décalage latéral vu de la caméra (perpendiculaire à l'axe du coin).
-        sp.position.set(f.s.x + f.dx * Math.cos(AZIMUT), f.s.h - 0.06, f.s.z - f.dx * Math.sin(AZIMUT));
-        scene.add(sp);
-        fleursSeaux.push(sp);
-      }
-      setTimeout(suivante, 40);
+    // ---------- Panier d'osier ----------
+    for (let k = 0; k < 4; k++) {
+      geos.push(teinter(place(new THREE.CylinderGeometry(RP + 0.005 * k, RP + 0.005 * (k - 1), 0.03, 28, 1, true), PLACE_LAPIN.x, basPanier + 0.016 + k * 0.028, PLACE_LAPIN.z), k % 2 ? C.osier : C.osierFonce));
+    }
+    geos.push(teinter(place(new THREE.TorusGeometry(RP + 0.02, 0.018, 6, 30), PLACE_LAPIN.x, basPanier + 0.124, PLACE_LAPIN.z, Math.PI / 2), C.osierFonce));
+    geos.push(teinter(place(new THREE.CylinderGeometry(RP, RP, 0.01, 28), PLACE_LAPIN.x, basPanier + 0.005, PLACE_LAPIN.z), C.osierFonce));
+
+    // ---------- Seaux en zinc (fleurs du site) et le seau du houx ----------
+    const seau = (x, z, r, h) => {
+      const profil = [[0, 0], [r * 0.78, 0], [r * 0.8, 0.01], [r, h], [r * 1.04, h], [r * 1.04, h - 0.012], [r * 0.95, h - 0.01]].map(([a, b]) => new THREE.Vector2(a, b));
+      geos.push(teinter(place(new THREE.LatheGeometry(profil, 20), x, 0, z), C.zinc, (v) => new THREE.Color(v.y > h - 0.02 || v.y < 0.02 ? C.zincFonce : C.zinc).offsetHSL(0, 0, Math.sin(Math.atan2(v.z - z, v.x - x) * 3) * 0.03)));
+      geos.push(teinter(place(new THREE.CylinderGeometry(r * 0.96, r * 0.96, 0.004, 20), x, h - 0.03, z), C.terreSombre));
+      for (const s of [-1, 1]) geos.push(teinter(place(new THREE.TorusGeometry(0.018, 0.0035, 4, 8), x + s * r * 1.02, h - 0.04, z, 0, Math.PI / 2 + AZIMUT, 0), C.zincFonce));
     };
-    setTimeout(suivante, 60);
+    for (const s of SEAUX) seau(s.x, s.z, s.r, s.h);
+    // Houx : une branche dans un petit seau, dans l'angle (feuilles vernies et baies rouges).
+    const HX = { x: -0.5, z: -0.48, r: 0.06, h: 0.15 };
+    seau(HX.x, HX.z, HX.r, HX.h);
+    for (let b = 0; b < 3; b++) {
+      const a = (b / 3) * Math.PI * 2 + 0.4;
+      const inc = 0.35 + b * 0.12;
+      const L = 0.2 + b * 0.04;
+      const pied = new THREE.Vector3(HX.x, HX.h - 0.03, HX.z);
+      const dir = new THREE.Vector3(Math.sin(inc) * Math.cos(a), Math.cos(inc), Math.sin(inc) * Math.sin(a));
+      const milieu = pied.clone().addScaledVector(dir, L / 2);
+      const tige = new THREE.CylinderGeometry(0.003, 0.004, L, 5);
+      tige.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir));
+      tige.translate(milieu.x, milieu.y, milieu.z);
+      geos.push(teinter(tige, C.tige));
+      for (let f = 0; f < 7; f++) {
+        const t = 0.3 + f * 0.11;
+        const p = pied.clone().addScaledVector(dir, L * t);
+        const cote = f % 2 ? 1 : -1;
+        const feuille = new THREE.SphereGeometry(1, 6, 3);
+        feuille.scale(0.03, 0.005, 0.014);
+        // Bord piquant : les sommets du tour alternent dedans et dehors.
+        const fp = feuille.attributes.position;
+        for (let i = 0; i < fp.count; i++) {
+          const ang = Math.atan2(fp.getZ(i), fp.getX(i));
+          const k = 1 + 0.28 * Math.cos(ang * 5);
+          fp.setXYZ(i, fp.getX(i) * k, fp.getY(i), fp.getZ(i) * k);
+        }
+        feuille.computeVertexNormals();
+        feuille.rotateZ(0.5 * cote);
+        feuille.rotateY(a + cote * 1.2 + f);
+        feuille.translate(p.x + Math.cos(a + cote * 1.4) * 0.02, p.y, p.z + Math.sin(a + cote * 1.4) * 0.02);
+        geos.push(teinter(feuille, f % 3 ? C.houx : C.houxClair));
+      }
+      const bout = pied.clone().addScaledVector(dir, L * 0.95);
+      for (let k = 0; k < 4; k++) {
+        geos.push(teinter(place(new THREE.SphereGeometry(0.008, 6, 4), bout.x + (k % 2 ? 0.009 : -0.008), bout.y - (k > 1 ? 0.008 : 0), bout.z + (k === 1 ? 0.008 : -0.004)), C.baie));
+      }
+    }
+
+    // ---------- Étagère murale (mur droit) : pots, arrosoir, rouleaux de ruban ----------
+    const ET = { x0: -0.6, x1: -0.1, y: 0.58, p: 0.14 };
+    const dessusEt = ET.y + 0.014;
+    geos.push(teinter(place(new THREE.BoxGeometry(ET.x1 - ET.x0, 0.028, ET.p), (ET.x0 + ET.x1) / 2, ET.y, K + ET.p / 2), C.bois));
+    for (const x of [ET.x0 + 0.06, ET.x1 - 0.06]) {
+      geos.push(teinter(place(new THREE.BoxGeometry(0.018, 0.13, 0.018), x, ET.y - 0.075, K + 0.012), C.boisFonce));
+      geos.push(teinter(place(new THREE.BoxGeometry(0.016, 0.15, 0.016), x, ET.y - 0.06, K + 0.06, Math.PI / 4, 0, 0), C.boisFonce));
+    }
+    const pot = (x, r, h, plante) => {
+      geos.push(teinter(place(new THREE.CylinderGeometry(r, r * 0.78, h, 14), x, dessusEt + h / 2, K + ET.p / 2), C.terre));
+      geos.push(teinter(place(new THREE.CylinderGeometry(r * 1.12, r * 1.12, h * 0.22, 14), x, dessusEt + h * 0.9, K + ET.p / 2), C.terreClair));
+      geos.push(teinter(place(new THREE.CylinderGeometry(r * 0.98, r * 0.98, 0.004, 14), x, dessusEt + h * 0.98, K + ET.p / 2), C.terreSombre));
+      for (let i = 0; i < plante; i++) {
+        const a = (i / plante) * Math.PI * 2;
+        geos.push(teinter(place(new THREE.SphereGeometry(r * (0.55 + rng() * 0.3), 8, 6), x + Math.cos(a) * r * 0.45, dessusEt + h + r * (0.35 + rng() * 0.5), K + ET.p / 2 + Math.sin(a) * r * 0.45), i % 2 ? C.feuille : C.feuilleFonce));
+      }
+    };
+    pot(ET.x0 + 0.06, 0.038, 0.07, 5);
+    pot(ET.x1 - 0.05, 0.03, 0.055, 4);
+    // Arrosoir en zinc : corps, bec, pomme et anse.
+    const AR = { x: ET.x0 + 0.2, z: K + ET.p / 2 };
+    geos.push(teinter(place(new THREE.CylinderGeometry(0.042, 0.048, 0.085, 16), AR.x, dessusEt + 0.0425, AR.z), C.zinc));
+    geos.push(teinter(place(new THREE.CylinderGeometry(0.044, 0.044, 0.008, 16), AR.x, dessusEt + 0.085, AR.z), C.zincFonce));
+    geos.push(teinter(place(new THREE.CylinderGeometry(0.006, 0.011, 0.12, 8), AR.x + 0.075, dessusEt + 0.075, AR.z + 0.02, 0, -0.25, -0.85), C.zinc));
+    geos.push(teinter(place(new THREE.CylinderGeometry(0.016, 0.008, 0.02, 10), AR.x + 0.125, dessusEt + 0.115, AR.z + 0.032, 0, -0.25, -0.85), C.zincFonce));
+    geos.push(teinter(place(new THREE.TorusGeometry(0.034, 0.006, 5, 12, Math.PI), AR.x - 0.005, dessusEt + 0.088, AR.z, 0, 0.3, 0), C.zincFonce));
+    // Rouleaux de ruban debout, et un bout de ruban rouge qui pend devant l'étagère.
+    RUBANS.forEach((c, i) => {
+      const x = ET.x0 + 0.32 + i * 0.034;
+      geos.push(teinter(place(new THREE.CylinderGeometry(0.03, 0.03, 0.028, 16), x, dessusEt + 0.03, K + ET.p / 2, 0, 0, Math.PI / 2), c));
+      geos.push(teinter(place(new THREE.CylinderGeometry(0.011, 0.011, 0.03, 10), x, dessusEt + 0.03, K + ET.p / 2, 0, 0, Math.PI / 2), C.passe));
+    });
+    geos.push(teinter(place(new THREE.BoxGeometry(0.02, 0.13, 0.002), ET.x0 + 0.32, ET.y - 0.06, K + ET.p + 0.002, 0.05, 0, 0.08), RUBANS[0]));
+
+    // ---------- Fenêtre ronde sur la nuit (mur gauche) : le clair de lune entre par là ----------
+    const surMurG = (g, y, z, dx = 0) => place(g, K + 0.006 + dx, y, z, 0, Math.PI / 2, 0);
+    lumineux.push(teinter(surMurG(new THREE.CircleGeometry(FEN.r, 28), FEN.y, FEN.z), C.nuit, (v) => new THREE.Color(v.y > FEN.y + 0.05 ? C.nuitClaire : C.nuit)));
+    lumineux.push(teinter(surMurG(new THREE.CircleGeometry(0.032, 16), FEN.y + 0.06, FEN.z - 0.06, 0.002), C.lune));
+    for (let i = 0; i < 9; i++) {
+      const a = rng() * Math.PI * 2;
+      const r = Math.sqrt(rng()) * 0.12;
+      lumineux.push(teinter(surMurG(new THREE.CircleGeometry(0.004 + rng() * 0.004, 6), FEN.y + Math.sin(a) * r, FEN.z + Math.cos(a) * r, 0.002), C.neige));
+    }
+    geos.push(teinter(place(new THREE.TorusGeometry(FEN.r + 0.012, 0.016, 6, 28), K + 0.01, FEN.y, FEN.z, 0, Math.PI / 2, 0), C.boisFonce));
+    geos.push(teinter(place(new THREE.BoxGeometry(0.01, 0.014, FEN.r * 2), K + 0.012, FEN.y, FEN.z), C.boisFonce));
+    geos.push(teinter(place(new THREE.BoxGeometry(0.01, FEN.r * 2, 0.014), K + 0.012, FEN.y, FEN.z), C.boisFonce));
+    geos.push(teinter(place(new THREE.BoxGeometry(0.05, 0.016, FEN.r * 1.6), K + 0.025, FEN.y - FEN.r - 0.02, FEN.z), C.moulure));
+
+    // ---------- Cadre au mur gauche : la petite image du bouquet en cours ----------
+    geos.push(teinter(place(new THREE.BoxGeometry(0.014, CA.h + 0.03, CA.l + 0.03), K + 0.007, CA.y, CA.z), C.cadre));
+    geos.push(teinter(place(new THREE.BoxGeometry(0.004, CA.h, CA.l), K + 0.016, CA.y, CA.z), C.passe));
+
+    // ---------- Gamelle (céramique crème au bord bleu) au bord du tapis ----------
+    const GA = { x: 0.34, z: 0.1 };
+    const profil = [[0.0, 0], [0.07, 0], [0.083, 0.01], [0.09, 0.042], [0.083, 0.044], [0.073, 0.014], [0, 0.014]].map(([x, y]) => new THREE.Vector2(x, y));
+    geos.push(teinter(place(new THREE.LatheGeometry(profil, 20), GA.x, 0.008, GA.z, 0, 0, 0, [0.85, 0.85, 0.85]), C.gamelle, (v) => new THREE.Color(v.y > 0.04 ? C.gamelleBord : C.gamelle)));
+    for (let i = 0; i < 12; i++) {
+      const a = rng() * Math.PI * 2;
+      const r = Math.sqrt(rng()) * 0.047;
+      geos.push(teinter(place(new THREE.SphereGeometry(0.008, 5, 4), GA.x + Math.cos(a) * r, 0.027 + rng() * 0.007, GA.z + Math.sin(a) * r), C.granule));
+    }
+
+    // ---------- Suspension : la lampe chaude au-dessus du panier ----------
+    geos.push(teinter(place(new THREE.CylinderGeometry(0.003, 0.003, HAUT - LA.y, 4), LA.x, LA.y + (HAUT - LA.y) / 2, LA.z), C.fil));
+    geos.push(teinter(place(new THREE.CylinderGeometry(0.014, 0.014, 0.03, 10), LA.x, LA.y + 0.005, LA.z), C.laiton));
+    const abatJour = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.035, 0.11, 0.11, 24, 1, true),
+      new THREE.MeshStandardMaterial({ color: C.abatJour, emissive: '#FFC27A', emissiveIntensity: 0.55, roughness: 0.9, side: THREE.DoubleSide }),
+    );
+    abatJour.position.set(LA.x, LA.y - 0.05, LA.z);
+    groupe.add(abatJour);
+    lumineux.push(place(teinter(new THREE.SphereGeometry(0.03, 12, 8), C.ampoule), LA.x, LA.y - 0.085, LA.z));
+
+    // ---------- Guirlande lumineuse le long des deux murs (comme celles de la maison) ----------
+    const fil = [];
+    const ampoules = [];
+    const N = 14;
+    for (let i = 0; i <= N; i++) {
+      // De l'avant du mur gauche jusqu'à l'angle, puis le long du mur droit ; elle pend un peu entre les crochets.
+      const s = i / N;
+      const pente = Math.sin((s * 2 % 1) * Math.PI) * 0.06;
+      const y = 0.98 - pente;
+      const p = s < 0.5 ? new THREE.Vector3(K + 0.02, y, K + (1 - s * 2) * 0.95) : new THREE.Vector3(K + (s * 2 - 1) * 0.95, y, K + 0.02);
+      fil.push(p);
+      if (i > 0 && i < N && i !== N / 2) ampoules.push(teinter(place(new THREE.SphereGeometry(0.013, 8, 6), p.x + (s < 0.5 ? 0.006 : 0), p.y - 0.017, p.z + (s < 0.5 ? 0 : 0.006)), C.ampoule));
+    }
+    geos.push(teinter(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(fil), 40, 0.0025, 4), C.fil));
+    lumineux.push(...ampoules);
+
+    groupe.add(new THREE.Mesh(fusion(geos), mat));
+    groupe.add(new THREE.Mesh(fusion(lumineux), new THREE.MeshBasicMaterial({ vertexColors: true })));
+
+    // ---------- Fleurs des seaux : petites images des fleurs du site, chargées une à une ----------
+    if (apercu) {
+      const file = [];
+      for (const s of SEAUX) for (const [espece, couleur, dx, taille] of s.fleurs) file.push({ s, espece, couleur, dx, taille });
+      const suivante = () => {
+        const f = file.shift();
+        // Le décor cuit est arrivé (ce groupe a quitté la scène) : plus de fleurs à rendre.
+        if (!f || !groupe.parent) return;
+        let url = '';
+        try { url = apercu(f.espece, f.couleur, 'ligne', 'I'); } catch (e) { console.warn('coin : fleur du seau impossible', e); }
+        if (url) {
+          const t = new THREE.TextureLoader().load(url);
+          t.colorSpace = THREE.SRGBColorSpace;
+          const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, alphaTest: 0.35 }));
+          sp.center.set(0.5, 0.12);
+          sp.scale.setScalar(f.taille);
+          // Décalage latéral vu de la caméra (perpendiculaire à l'axe du coin).
+          sp.position.set(f.s.x + f.dx * Math.cos(AZIMUT), f.s.h - 0.06, f.s.z - f.dx * Math.sin(AZIMUT));
+          groupe.add(sp);
+        }
+        setTimeout(suivante, 40);
+      };
+      setTimeout(suivante, 60);
+    }
+    return groupe;
   }
 
   // ---------- Lumières ----------
   const cible = new THREE.Object3D();
   cible.position.set(PLACE_LAPIN.x, 0.2, PLACE_LAPIN.z);
   scene.add(cible);
-  // La lampe chaude (suspension) et un doux jour neutre venu de devant.
+  // Les lumières du banc d'essai, placées comme là-bas par rapport à la caméra (repère : droite de l'image, haut, vers la
+  // caméra) : ciel doux, lumière principale chaude de devant à gauche, contre-jour froid derrière.
+  const droite = new THREE.Vector3(Math.cos(AZIMUT), 0, -Math.sin(AZIMUT));
+  const versCamera = new THREE.Vector3(Math.sin(AZIMUT), 0, Math.cos(AZIMUT));
+  const commeAuBanc = (x, y, z) => droite.clone().multiplyScalar(x).add(versCamera.clone().multiplyScalar(z)).setY(y).add(cible.position);
+  const cle = new THREE.DirectionalLight('#FFE2C4', 1.9);
+  cle.position.copy(commeAuBanc(-0.5, 0.7, 0.6));
+  cle.target = cible;
+  const contre = new THREE.DirectionalLight('#D4E2FF', 1.6);
+  contre.position.copy(commeAuBanc(0.4, 0.5, -0.7));
+  contre.target = cible;
+  // La lampe chaude du décor (suspension).
   const lampe = new THREE.PointLight('#FFE2C4', 0.9, 3.2, 1.4);
   lampe.position.set(LA.x, LA.y - 0.1, LA.z);
-  const face = new THREE.DirectionalLight('#FFF6EC', 1.3);
-  face.position.set(1.6, 0.8, 1.4);
-  face.target = cible;
   // Clair de lune bleuté et faible, par la fenêtre (du dehors, derrière le mur gauche).
   const lune = new THREE.DirectionalLight('#9DB3EC', 0.45);
   lune.position.set(K - 1.4, 1.5, FEN.z);
   lune.target = cible;
-  // Contre-jour doux derrière le lapin (de l'angle), qui dessine le bord de la fourrure.
-  const contre = new THREE.DirectionalLight('#F2F0FF', 1.0);
-  contre.position.set(-1.2, 0.75, -1.4);
-  contre.target = cible;
-  scene.add(lampe, face, lune, contre, new THREE.HemisphereLight('#F1EFEA', '#948878', 0.45));
+  scene.add(cle, contre, lampe, lune, new THREE.HemisphereLight('#FFF4E8', '#8A7F74', 0.9));
+
+  // ---------- Le décor : celui de Blender s'il est là, sinon le procédural, remplacé dès que le cuit arrive ----------
+  let procedural = null;
+  let cuit = null;
+  const liberer = (o) => {
+    if (o.geometry && !o.isSprite) o.geometry.dispose();
+    if (o.material) {
+      o.material.map?.dispose();
+      o.material.dispose();
+    }
+  };
+  function poserDecorCuit(gltf) {
+    if (cuit || !gltf) return;
+    preparerDecor(gltf, renderer);
+    cuit = gltf.scene.clone();
+    cuit.name = 'decor-cuit';
+    scene.add(cuit);
+    if (procedural) {
+      scene.remove(procedural);
+      procedural.traverse(liberer);
+      procedural = null;
+    }
+    // L'image du bouquet tombe dans le passe-partout du cadre ; la lampe suit la suspension.
+    const ancre = (nom) => gltf.scene.getObjectByName(nom)?.position;
+    if (ancre('ancre_image')) toileBouquet.position.copy(ancre('ancre_image'));
+    if (ancre('ancre_lampe')) lampe.position.copy(ancre('ancre_lampe'));
+  }
+  if (decorCharge) poserDecorCuit(decorCharge);
+  else {
+    procedural = decorProcedural();
+    scene.add(procedural);
+    prechargerDecor(renderer).then(poserDecorCuit);
+  }
 
   // ---------- Le lapin : celui de Blender (le lapin procédural en secours), éclairé par les lumières du coin ----------
   const v = VARIANTES_LAPIN[1];
@@ -407,7 +496,7 @@ export function construireCoin({ jour = 0, calme = false, apercu = null, imageBo
   // Fourrure en couches : 16, ou 12 si le téléphone passe sous 30 images par seconde ; ?poils=N les fixe (essais).
   const pp = new URLSearchParams(location.search).get('poils');
   const couchesFixees = pp !== null && pp !== '' ? Math.max(0, Math.min(32, Math.round(Number(pp)) || 0)) : null;
-  const lapin = creerLapin(secours, { calme, tenues: tenuesDuJour(jour), couches: couchesFixees ?? COUCHES, teinte: new THREE.Color(...TEINTE_FOURRURE) });
+  const lapin = creerLapin(secours, { calme, tenues: tenuesDuJour(jour), couches: couchesFixees ?? COUCHES });
   const mesure = { debut: 0, images: 0, dernier: 0, fini: couchesFixees !== null };
   function surveillerFluidite() {
     if (mesure.fini || !lapin.modele) return;

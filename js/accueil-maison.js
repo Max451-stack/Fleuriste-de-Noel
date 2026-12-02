@@ -94,7 +94,7 @@ export function creerAccueilMaison(conteneur, { options = {}, calme = false, qua
     coin.camera.updateMatrixWorld();
     p.project(coin.camera);
     const r = renderer.domElement.getBoundingClientRect();
-    coinIndice.style.left = `${((p.x + 1) / 2) * r.width}px`;
+    coinIndice.style.left = `${((p.x + 1) / 2) * (colonne.large ? colonne.w : r.width)}px`;
     coinIndice.style.top = `${((1 - p.y) / 2) * r.height}px`;
     coinIndice.hidden = false;
     clearTimeout(finIndice);
@@ -121,6 +121,20 @@ export function creerAccueilMaison(conteneur, { options = {}, calme = false, qua
     return cible.set(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)).multiplyScalar(repos.d).add(CIBLE);
   }
 
+  // Le coin dans une colonne centrée au format 3:4 si l'écran est plus large (le décor cuit s'arrête au-delà) : bandes de
+  // la couleur du fond sur les côtés ; ses boutons et ses zones de toucher suivent la colonne.
+  let colonne = { x: 0, w: 1, h: 1, large: false };
+  function mesurerColonne() {
+    const w = conteneur.clientWidth || innerWidth;
+    const h = conteneur.clientHeight || innerHeight;
+    if (w / h <= 0.75) colonne = { x: 0, w, h, large: false };
+    else {
+      const wc = Math.round(h * 0.75);
+      colonne = { x: Math.round((w - wc) / 2), w: wc, h, large: true };
+    }
+    coinUi.style.left = coinUi.style.right = colonne.large ? `${colonne.x}px` : '';
+    return colonne;
+  }
   function cadrer() {
     const w = conteneur.clientWidth || innerWidth;
     const h = conteneur.clientHeight || innerHeight;
@@ -135,7 +149,8 @@ export function creerAccueilMaison(conteneur, { options = {}, calme = false, qua
       camera.lookAt(regard);
     }
     camera.updateProjectionMatrix();
-    coin?.cadrer(w, h);
+    mesurerColonne();
+    coin?.cadrer(colonne.w, colonne.h);
   }
 
   function vider(objet) {
@@ -299,8 +314,9 @@ export function creerAccueilMaison(conteneur, { options = {}, calme = false, qua
   }
   function preparerCoin() {
     coinPret ||= import('./coin-lapin.js').then((m) => {
-      coin = m.construireCoin({ jour: jourCoin, calme: reduit, apercu: options.apercu, imageBouquet: imageBouquetEnCours });
-      coin.cadrer(conteneur.clientWidth || innerWidth, conteneur.clientHeight || innerHeight);
+      coin = m.construireCoin({ jour: jourCoin, calme: reduit, apercu: options.apercu, imageBouquet: imageBouquetEnCours, renderer });
+      mesurerColonne();
+      coin.cadrer(colonne.w, colonne.h);
       return coin;
     });
     return coinPret;
@@ -343,7 +359,9 @@ export function creerAccueilMaison(conteneur, { options = {}, calme = false, qua
   let caresse = { trait: null, active: false, dernier: 0, nombre: 0, binky: -Infinity };
   const surLapinCoin = (ev) => {
     const r = renderer.domElement.getBoundingClientRect();
-    souris.set(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
+    const x0 = colonne.large ? colonne.x : 0;
+    const lc = colonne.large ? colonne.w : r.width;
+    souris.set(((ev.clientX - r.left - x0) / lc) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
     rayon.setFromCamera(souris, coin.camera);
     return rayon.intersectObject(coin.lapin.objet, true).length > 0;
   };
@@ -457,6 +475,16 @@ export function creerAccueilMaison(conteneur, { options = {}, calme = false, qua
     return Promise.resolve();
   }
 
+  // Le décor du coin (fichier de Blender) se précharge quand l'accueil est au repos, pour être prêt quand on touche le lapin.
+  let coinPrecharge = false;
+  function prechargerCoin() {
+    if (coinPrecharge || !options.coin) return;
+    coinPrecharge = true;
+    const lancer = () => import('./coin-lapin.js').then((m) => m.prechargerDecor(renderer)).catch(() => {});
+    if ('requestIdleCallback' in window) requestIdleCallback(lancer, { timeout: 4000 });
+    else setTimeout(lancer, 1500);
+  }
+
   // ---------- Boucle ----------
   const horloge = new THREE.Timer();
   function boucle(temps) {
@@ -482,7 +510,23 @@ export function creerAccueilMaison(conteneur, { options = {}, calme = false, qua
         coin.lapin.jouer('repos');
       }
       coin.animer(dt);
+      // Le coin est rendu comme le banc d'essai du lapin (rendu tonal « neutre ») ; l'accueil garde le sien.
+      renderer.toneMapping = THREE.NeutralToneMapping;
+      if (colonne.large) {
+        renderer.setScissorTest(false);
+        renderer.setClearColor(coin.scene.background, 1);
+        renderer.clear();
+        renderer.setViewport(colonne.x, 0, colonne.w, colonne.h);
+        renderer.setScissor(colonne.x, 0, colonne.w, colonne.h);
+        renderer.setScissorTest(true);
+      }
       renderer.render(coin.scene, coin.camera);
+      if (colonne.large) {
+        renderer.setScissorTest(false);
+        renderer.setViewport(0, 0, conteneur.clientWidth || innerWidth, conteneur.clientHeight || innerHeight);
+        renderer.setClearColor(0x000000, 0);
+      }
+      renderer.toneMapping = THREE.NoToneMapping;
       return;
     }
     lapinAccueil?.animer(dt);
@@ -506,6 +550,7 @@ export function creerAccueilMaison(conteneur, { options = {}, calme = false, qua
       camera.lookAt(CIBLE);
     }
     renderer.render(scene, camera);
+    if (mode === 'repos' && !transition && restants === 0) prechargerCoin();
   }
 
   cadrer();
