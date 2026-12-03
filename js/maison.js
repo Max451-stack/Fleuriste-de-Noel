@@ -1,6 +1,6 @@
 // La maison du fleuriste, un soir d'hiver : l'écran d'accueil du calendrier (prototype).
 // La façade porte les 24 jours (6 fenêtres sur 4 étages), la boutique et sa vitrine aux 4 vases au rez-de-chaussée.
-// Formes simples et douces (esprit Tiny Glade), éclairage de nuit propre à cette scène : lune froide,
+// Formes simples et douces, éclairage de nuit propre à cette scène : lune froide,
 // ambiance bleue, halos chauds (fenêtres, vitrine, lanternes) calculés dans le shader, sans lumière dynamique.
 // Ce module n'utilise PAS les uniformes partagés U de materiaux.js : il ne peut pas dérégler les scènes du jour.
 //
@@ -165,14 +165,19 @@ void main() {
   #else
   vC = uCouleur;
   #endif
+  #ifdef AVEC_ALBEDO
+  vUv = uv;
+  #endif
   gl_Position = projectionMatrix * viewMatrix * w;
 }`;
-export function materiauNuitSquelette(couleur = null) {
+// albedo : la texture de couleur du corps (lapin de Blender, version 8), multipliée par la couleur de sommet, comme en glTF.
+export function materiauNuitSquelette(couleur = null, albedo = null) {
   return new THREE.ShaderMaterial({
-    uniforms: { ...UN, uNeige: { value: 0 }, uCarte: { value: null }, uAvecCarte: { value: 0 }, uEncre: { value: col('#3A2416') }, uCouleur: { value: new THREE.Color(couleur || '#FFFFFF') } },
+    uniforms: { ...UN, uNeige: { value: 0 }, uCarte: { value: null }, uAvecCarte: { value: 0 }, uEncre: { value: col('#3A2416') }, uCouleur: { value: new THREE.Color(couleur || '#FFFFFF') }, uAlbedo: { value: albedo } },
     vertexShader: NUIT_VERT_SQUELETTE,
-    fragmentShader: NUIT_FRAG,
+    fragmentShader: albedo ? NUIT_FRAG.replace('vec3 alb = vC;', 'vec3 alb = vC * texture2D(uAlbedo, vUv).rgb;').replace('uniform sampler2D uCarte;', 'uniform sampler2D uAlbedo; uniform sampler2D uCarte;') : NUIT_FRAG,
     vertexColors: !couleur,
+    ...(albedo && { defines: { AVEC_ALBEDO: '' } }),
   });
 }
 
