@@ -368,6 +368,19 @@ export function demarrerApp(api) {
         ...(params.has('mfleur') && { echelleFleur: Number(params.get('mfleur')) }),
         ...(params.has('mpasse') && { lumierePassee: Number(params.get('mpasse')) }),
         ...(params.has('mfinale') && { finale: params.get('mfinale').split(',').map(Number) }),
+        // Le coin du lapin (toucher le lapin) : le jour (sa garde-robe) et la fleur posée aujourd'hui (« Offrir une fleur ») ;
+        // aucune fleur le jour du vase, un jour vidé ou sans choix.
+        coin: {
+          jour: aujourdhui,
+          fleurDuJour: () => {
+            if (aujourdhui < 1 || aujourdhui > 24) return null;
+            const jl = jourDeLigne(aujourdhui);
+            const c = choix[aujourdhui];
+            if (jl === 1 || !c || c.surprise || vides.has(aujourdhui)) return null;
+            const ligne = ligneDe(aujourdhui);
+            return { espece: c.espece, couleur: hex(ligne, c.couleur), role: ROLE[jl], ligne };
+          },
+        },
       },
       calme: params.has('calme'),
       quandFenetre: async (jour) => {
