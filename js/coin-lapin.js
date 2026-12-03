@@ -497,7 +497,8 @@ export function construireCoin({ jour = 0, calme = false, apercu = null, imageBo
   // Fourrure en couches : 16, ou 12 si le téléphone passe sous 30 images par seconde ; ?poils=N les fixe (essais).
   const pp = new URLSearchParams(location.search).get('poils');
   const couchesFixees = pp !== null && pp !== '' ? Math.max(0, Math.min(32, Math.round(Number(pp)) || 0)) : null;
-  const lapin = creerLapin(secours, { calme, tenues: tenuesDuJour(jour), couches: couchesFixees ?? COUCHES });
+  // vie : le regard qui suit le doigt, les gestes spontanés, le sommeil de la nuit et le défilé d'une nouvelle tenue.
+  const lapin = creerLapin(secours, { calme, tenues: tenuesDuJour(jour), couches: couchesFixees ?? COUCHES, vie: true });
   const mesure = { debut: 0, images: 0, dernier: 0, fini: couchesFixees !== null };
   function surveillerFluidite() {
     if (mesure.fini || !lapin.modele) return;

@@ -288,7 +288,7 @@ export function creerAccueilMaison(conteneur, { options = {}, calme = false, qua
     rayon.setFromCamera(souris, camera);
     const lapin = maison.userData.lapin;
     if (lapin && rayon.intersectObject(lapin, true).length) {
-      if (options.coin && mode === 'repos') allerAuCoin();
+      if (options.coin && mode === 'repos') toucherLapinAccueil();
       else if (!options.coin) lapinAccueil?.toucher();
       return;
     }
@@ -346,7 +346,9 @@ export function creerAccueilMaison(conteneur, { options = {}, calme = false, qua
     await Promise.all([animerVers(vueLapin()), pret]);
     mode = 'coin';
     caresse = { trait: null, active: false, dernier: 0, nombre: 0, binky: -Infinity };
-    coin.lapin.jouer('repos');
+    regardDoigt = null;
+    // La nuit il dort ; avec une tenue jamais montrée, le défilé ; sinon le repos.
+    coin.lapin.entrer();
     conteneur.parentElement.classList.add('en-coin');
     coinFleur.hidden = !options.coin?.fleurDuJour?.();
     coinUi.hidden = false;
@@ -375,13 +377,33 @@ export function creerAccueilMaison(conteneur, { options = {}, calme = false, qua
     rayon.setFromCamera(souris, coin.camera);
     return rayon.intersectObject(coin.lapin.objet, true).length > 0;
   };
+  // Le doigt posé dans la pièce mais pas sur lui (ou la souris au survol) : il le suit des yeux.
+  let regardDoigt = null;
+  const ndcCoin = (ev) => {
+    const r = renderer.domElement.getBoundingClientRect();
+    const x0 = colonne.large ? colonne.x : 0;
+    const lc = colonne.large ? colonne.w : r.width;
+    return { x: ((ev.clientX - r.left - x0) / lc) * 2 - 1, y: -((ev.clientY - r.top) / r.height) * 2 + 1 };
+  };
   function toucherCoin(ev) {
     cacherIndice();
-    if (!coin || !surLapinCoin(ev)) return;
+    if (!coin) return;
+    // La nuit : le premier toucher, où qu'il soit, le réveille.
+    if (coin.lapin.endormi) { coin.lapin.reveiller(); return; }
+    if (!surLapinCoin(ev)) {
+      regardDoigt = ev.pointerId;
+      coin.lapin.regarder(ndcCoin(ev), coin.camera);
+      return;
+    }
+    coin.lapin.oublierRegard();
     caresse.trait = { x: ev.clientX, y: ev.clientY, glisse: false, id: ev.pointerId };
     renderer.domElement.setPointerCapture?.(ev.pointerId);
   }
   renderer.domElement.addEventListener('pointermove', (ev) => {
+    if (mode === 'coin' && coin && !caresse.trait && (ev.pointerId === regardDoigt || (ev.pointerType === 'mouse' && !ev.buttons))) {
+      coin.lapin.regarder(ndcCoin(ev), coin.camera);
+      return;
+    }
     if (mode !== 'coin' || !caresse.trait || ev.pointerId !== caresse.trait.id) return;
     const tr = caresse.trait;
     if (!tr.glisse && Math.hypot(ev.clientX - tr.x, ev.clientY - tr.y) > 8) tr.glisse = true;
@@ -393,6 +415,7 @@ export function creerAccueilMaison(conteneur, { options = {}, calme = false, qua
     }
   });
   const finTrait = (ev) => {
+    if (ev.pointerId === regardDoigt) { regardDoigt = null; coin?.lapin.oublierRegard(); }
     if (mode !== 'coin' || !caresse.trait || ev.pointerId !== caresse.trait.id) return;
     const tr = caresse.trait;
     caresse.trait = null;
@@ -413,6 +436,19 @@ export function creerAccueilMaison(conteneur, { options = {}, calme = false, qua
   };
   renderer.domElement.addEventListener('pointerup', finTrait);
   renderer.domElement.addEventListener('pointercancel', finTrait);
+  renderer.domElement.addEventListener('pointerleave', (ev) => { if (ev.pointerType === 'mouse' && mode === 'coin') coin?.lapin.oublierRegard(); });
+
+  // Sur l'accueil : trois touchers rapides (moins de 1,6 s) font soulever l'haltère, sans entrer dans le coin (le mot du
+  // jour 3 le promet) ; un seul toucher mène au coin, après 0,6 s sans autre toucher. Chaque toucher fait un petit bond.
+  let attenteCoin = 0;
+  function toucherLapinAccueil() {
+    const r = lapinAccueil ? lapinAccueil.toucher() : 'bond';
+    clearTimeout(attenteCoin);
+    if (r === 'haltere') return;
+    attenteCoin = setTimeout(() => {
+      if (mode === 'repos' && visible && !transition && lapinAccueil?.etat().clip !== 'haltere') allerAuCoin();
+    }, 600);
+  }
 
   // ---------- Caméra : approche d'une fenêtre ou de la vitrine, retour ----------
   function vueFenetre(jour) {
