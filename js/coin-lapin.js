@@ -177,7 +177,7 @@ function toileCoussin(motif) {
 
 // apercu(espece, couleur, role, ligne) : petite image d'une fleur du site ; imageBouquet() : petite image du bouquet en
 // cours (ou null) ; renderer : celui de l'accueil (pour l'environnement).
-export function construireCoin({ jour = 0, calme = false, apercu = null, imageBouquet = null, renderer = null } = {}) {
+export function construireCoin({ jour = 0, calme = false, apercu = null, imageBouquet = null, renderer = null, tenues = null } = {}) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(C.creme);
   // Environnement du banc d'essai (une pièce claire, floutée) : les reflets des yeux, la douceur de la fourrure.
@@ -498,7 +498,8 @@ export function construireCoin({ jour = 0, calme = false, apercu = null, imageBo
   const pp = new URLSearchParams(location.search).get('poils');
   const couchesFixees = pp !== null && pp !== '' ? Math.max(0, Math.min(32, Math.round(Number(pp)) || 0)) : null;
   // vie : le regard qui suit le doigt, les gestes spontanés, le sommeil de la nuit et le défilé d'une nouvelle tenue.
-  const lapin = creerLapin(secours, { calme, tenues: tenuesDuJour(jour), couches: couchesFixees ?? COUCHES, vie: true });
+  // Ce qu'il porte : le choix de la penderie (js/penderie.js), sinon la tenue de la semaine.
+  const lapin = creerLapin(secours, { calme, tenues: tenues ?? tenuesDuJour(jour), couches: couchesFixees ?? COUCHES, vie: true });
   const mesure = { debut: 0, images: 0, dernier: 0, fini: couchesFixees !== null };
   function surveillerFluidite() {
     if (mesure.fini || !lapin.modele) return;
@@ -522,7 +523,14 @@ export function construireCoin({ jour = 0, calme = false, apercu = null, imageBo
   const regard = new THREE.Vector3(PLACE_LAPIN.x, 0.2, PLACE_LAPIN.z);
   let derive = 0;
   const posCamera = new THREE.Vector3();
+  // Décalage vertical de l'image (pixels) : la penderie ouverte fait remonter la pièce pour que le lapin reste au-dessus.
+  const decalage = { v: 0, cible: 0, w: 1, h: 1 };
+  const appliquerDecalage = () => {
+    camera.setViewOffset(decalage.w, decalage.h, 0, -(HAUTEUR_LAPIN - 0.5) * decalage.h + decalage.v, decalage.w, decalage.h);
+    camera.updateProjectionMatrix();
+  };
   function cadrer(w, h) {
+    decalage.w = w; decalage.h = h;
     camera.aspect = w / h;
     const tv = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
     // Portrait : le lapin sur 45 % de la largeur ; écran large : sur 32 % de la hauteur au plus.
@@ -531,8 +539,25 @@ export function construireCoin({ jour = 0, calme = false, apercu = null, imageBo
     camera.position.copy(posCamera);
     camera.lookAt(regard);
     // Image décalée vers le haut (objectif décentré) : le lapin descend un peu sous le milieu, les murs prennent le haut.
-    camera.setViewOffset(w, h, 0, -(HAUTEUR_LAPIN - 0.5) * h, w, h);
-    camera.updateProjectionMatrix();
+    appliquerDecalage();
+  }
+  // Bas du lapin à l'écran, en part de la hauteur (sans le décalage de la penderie) : coins de sa boîte projetés.
+  function basLapin() {
+    const o = scene.getObjectByName('lapin-modele') || secours;
+    const b = new THREE.Box3().setFromObject(o);
+    const v0 = decalage.v;
+    decalage.v = 0; appliquerDecalage();
+    let bas = 0;
+    for (const x of [b.min.x, b.max.x]) for (const y of [b.min.y, b.max.y]) for (const z of [b.min.z, b.max.z]) {
+      bas = Math.max(bas, (1 - new THREE.Vector3(x, y, z).project(camera).y) / 2);
+    }
+    decalage.v = v0; appliquerDecalage();
+    return bas;
+  }
+  // La pièce remonte de px pixels (0 : retour) ; d'un coup en mode calme, sinon en un tiers de seconde.
+  function decaler(px) {
+    decalage.cible = px;
+    if (calme) { decalage.v = px; appliquerDecalage(); }
   }
 
   // ---------- La fleur offerte ----------
@@ -592,12 +617,19 @@ export function construireCoin({ jour = 0, calme = false, apercu = null, imageBo
     camera,
     lapin,
     cadrer,
+    basLapin,
+    decaler,
     offrirFleur,
     get fleurEnCours() { return Boolean(fleur); },
     animer(dt) {
       surveillerFluidite();
       lapin.animer(dt);
       animerFleur(dt);
+      if (decalage.v !== decalage.cible) {
+        const e = decalage.cible - decalage.v;
+        decalage.v = Math.abs(e) < 0.5 ? decalage.cible : decalage.v + e * (1 - Math.exp(-dt * 12));
+        appliquerDecalage();
+      }
       if (!calme) {
         // Respiration très lente du cadrage (moins d'un demi-degré).
         derive += dt;
