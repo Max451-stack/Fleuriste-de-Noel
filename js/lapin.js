@@ -93,7 +93,20 @@ function charger(nom) {
 }
 
 // ---------- Fourrure en couches (banc d'essai) ----------
-const TUILES = 40.0;
+// Trois réglages repris du rendu de Blender (5 décembre) ; chacun se coupe dans l'adresse pour comparer :
+// ?fond=0 (peau uniforme × 0,74), ?fins=0 (poils d'avant), ?courts=0 (même longueur partout).
+const FOND = P.get('fond') !== '0';     // peau sous la fourrure : sombre sous le gris, claire sous le blanc
+const FINS = P.get('fins') !== '0';     // poils plus fins et plus nombreux (motif plus serré)
+const COURTS = P.get('courts') !== '0'; // poils plus courts sur le museau et sous les pattes
+const TUILES = FINS ? 60.0 : 40.0;
+// Fond : × 0,43 sous le gris, × 0,87 sous le blanc (Blender : 0,35 et 0,70 au lieu de 0,6 uniforme, ici rapportés au 0,74
+// d'avant), selon la clarté de la texture × couleur de sommet (gris de la texture ≈ 0,15, blanc ≈ 0,76, en linéaire) ;
+// sur la peau et sur les couches du bas (la première couche cache presque toute la peau).
+const PEAU_GRIS = 0.43;
+const PEAU_BLANC = 0.87;
+const CLARTE_GRIS = 0.15;
+const CLARTE_BLANC = 0.75;
+const RACCOURCI = 0.4; // museau (jusqu'à 0,22 de la hauteur du nez, fondu jusqu'à 0,32) et dessous des pattes (0,07, fondu 0,12)
 const longueur = { value: 0.012 }; // partagée par toutes les couches
 let texPoils = null;
 function texturePoils() {
@@ -105,16 +118,38 @@ function texturePoils() {
   }
   return texPoils;
 }
+// Repères du raccourci (dans la géométrie au repos) : hauteur, bas des pattes, bout du nez (le point le plus en avant de
+// la tête ; l'avant est +z, le haut +y).
+function repereCourt(geo) {
+  const a = geo.attributes.position;
+  let ymin = Infinity; let ymax = -Infinity;
+  for (let i = 0; i < a.count; i++) { const y = a.getY(i); if (y < ymin) ymin = y; if (y > ymax) ymax = y; }
+  const h = ymax - ymin;
+  const nez = new THREE.Vector3();
+  let zmax = -Infinity;
+  for (let i = 0; i < a.count; i++) {
+    if (a.getY(i) > ymin + 0.45 * h && a.getZ(i) > zmax) { zmax = a.getZ(i); nez.fromBufferAttribute(a, i); }
+  }
+  return { nez, h, ymin };
+}
 // base : la texture du corps ({ map, normalMap }, version 8) ; chaque couche la garde, sinon le corps serait blanc.
-function matierePoils(t, base = null) {
+// court : repères du raccourci (repereCourt), pour la fourrure du corps seulement ; null = même longueur partout.
+function matierePoils(t, base = null, court = null) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0, map: base?.map || null, normalMap: base?.normalMap || null });
   m.onBeforeCompile = (s) => {
     s.uniforms.uT = { value: t }; s.uniforms.uLong = longueur; s.uniforms.uPoils = { value: texturePoils() }; s.uniforms.uTuiles = { value: TUILES };
+    s.uniforms.uCourt = { value: court ? RACCOURCI : 0 }; s.uniforms.uNez = { value: court ? court.nez : new THREE.Vector3() };
+    s.uniforms.uH = { value: court ? court.h : 1 }; s.uniforms.uYmin = { value: court ? court.ymin : 0 };
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float _poils;\nuniform float uT;\nuniform float uLong;\nvarying vec3 vBase;\nvarying vec3 vBN;\nvarying float vPo;')
+      .replace('#include <common>', '#include <common>\nattribute float _poils;\nuniform float uT;\nuniform float uLong;\nuniform float uCourt;\nuniform vec3 uNez;\nuniform float uH;\nuniform float uYmin;\nvarying vec3 vBase;\nvarying vec3 vBN;\nvarying float vPo;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
   vBase = position; vBN = normal; vPo = _poils;
   float fh = uLong * _poils * uT;
+  if (uCourt > 0.0) {
+    float face = clamp((0.32 - distance(position, uNez) / uH) / 0.10, 0.0, 1.0);
+    float pattes = clamp((0.12 - (position.y - uYmin) / uH) / 0.05, 0.0, 1.0);
+    fh *= 1.0 - uCourt * max(face, pattes);
+  }
   vec3 peigne = normalize(vec3(0.0, -0.45, -0.55));
   vec3 onde = vec3(sin(dot(position, vec3(311.0, 173.0, 97.0))), sin(dot(position, vec3(131.0, 293.0, 211.0))), sin(dot(position, vec3(257.0, 89.0, 307.0))));
   transformed += normal * fh + peigne * fh * 0.7 * uT + onde * fh * 0.5 * uT;`);
@@ -126,9 +161,14 @@ function matierePoils(t, base = null) {
   vec4 pz = texture2D(uPoils, uvp * uTuiles);
   float jarre = step(uT / (0.70 + 0.30 * pz.g), pz.r);
   float duvet = step(uT / (0.45 + 0.30 * pz.a), pz.b);
-  if (max(jarre, duvet) < 0.5 || vPo < 0.02) discard;`)
+  if (max(jarre, duvet) < 0.5 || vPo < 0.02) discard;
+  // couches vues par la tranche (bord de la silhouette) : effacées peu à peu, sinon on voit des marches
+  float face = abs(dot(normalize(vNormal), normalize(vViewPosition)));
+  if (face < 0.08 + 0.42 * uT) discard;`)
       .replace('#include <color_fragment>', `#include <color_fragment>
-  diffuseColor.rgb *= mix(0.74, 1.12, uT);
+  // le fond du pelage (les couches du bas, qui cachent la peau) : sombre sous le gris, clair sous le blanc (?fond=0 : 0,74)
+  float racine = ${FOND ? `mix(${PEAU_GRIS.toFixed(3)}, ${PEAU_BLANC.toFixed(3)}, smoothstep(${CLARTE_GRIS.toFixed(3)}, ${CLARTE_BLANC.toFixed(3)}, dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722))))` : '0.74'};
+  diffuseColor.rgb *= mix(racine, 1.12, uT);
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0), 0.08 * uT);   // pointes à peine éclaircies : les gris restent lisibles
   float bord = 1.0 - abs(dot(normalize(vNormal), normalize(vViewPosition)));
   diffuseColor.rgb += vec3(0.06) * uT * bord * bord;   // halo doux au bord : la lumière passe dans le duvet`);
@@ -253,7 +293,7 @@ export function creerLapin(secours, { calme = false, tenues = [], nuit = false, 
       for (const c of p.couches) { c.parent.remove(c); c.material.dispose(); }
       p.couches = [];
       for (let k = 1; k <= nb; k++) {
-        const mat = matierePoils(k / nb, p.tex);
+        const mat = matierePoils(k / nb, p.tex, p.court);
         if (teinte && p.base.name === 'fourrure') mat.color.copy(teinte);
         const c = new THREE.SkinnedMesh(p.base.geometry, mat);
         c.bind(p.base.skeleton, p.base.bindMatrix);
@@ -267,15 +307,27 @@ export function creerLapin(secours, { calme = false, tenues = [], nuit = false, 
     if (!mesh.isSkinnedMesh || !mesh.geometry.attributes._poils) return;
     // Texture du corps (version 8 : couleur et relief des mèches) ; la couleur de sommet la multiplie (blanche sur le corps).
     const tex = { map: mesh.material?.map || null, normalMap: mesh.material?.normalMap || null };
-    // La peau sous la fourrure, dans l'ombre (× 0,74), seulement s'il y a des couches ; sans couches, le corps garde sa
-    // couleur. Une tenue garde sa matière (seul le pompon du bonnet a des poils).
+    // La peau sous la fourrure, dans l'ombre, seulement s'il y a des couches : sombre sous le gris (× 0,43), claire sous le
+    // blanc (× 0,87), comme au fond d'un vrai pelage (?fond=0 : × 0,74 partout) ; sans couches, le corps garde sa couleur.
+    // Une tenue garde sa matière (seul le pompon du bonnet a des poils).
     if (mesh.name === 'fourrure' && !nuit) {
-      const peau = nbCouches > 0 ? new THREE.Color(0.74, 0.74, 0.74) : new THREE.Color(1, 1, 1);
+      const fond = nbCouches > 0 && FOND;
+      const peau = nbCouches > 0 && !FOND ? new THREE.Color(0.74, 0.74, 0.74) : new THREE.Color(1, 1, 1);
       if (teinte) peau.multiply(teinte);
       mesh.material = new THREE.MeshStandardMaterial({ vertexColors: true, color: peau, roughness: 0.92, map: tex.map, normalMap: tex.normalMap });
+      if (fond) {
+        mesh.material.onBeforeCompile = (s) => {
+          s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+  float clarte = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
+  diffuseColor.rgb *= mix(${PEAU_GRIS.toFixed(3)}, ${PEAU_BLANC.toFixed(3)}, smoothstep(${CLARTE_GRIS.toFixed(3)}, ${CLARTE_BLANC.toFixed(3)}, clarte));`);
+        };
+        mesh.material.customProgramCacheKey = () => 'peau-fond';
+      }
     }
     mesh.frustumCulled = false;
-    avecPoils.push({ base: mesh, couches: [], tex });
+    // Raccourci du museau et des pattes : la fourrure du corps seulement (pas le pompon d'une tenue).
+    const court = COURTS && mesh.name === 'fourrure' ? repereCourt(mesh.geometry) : null;
+    avecPoils.push({ base: mesh, couches: [], tex, court });
   }
   function retirerPoils(mesh) {
     const i = avecPoils.findIndex((p) => p.base === mesh);

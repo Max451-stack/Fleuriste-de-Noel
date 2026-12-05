@@ -492,7 +492,7 @@ export function construireCoin({ jour = 0, calme = false, apercu = null, imageBo
   // ---------- Le lapin : celui de Blender (le lapin procédural en secours), éclairé par les lumières du coin ----------
   const v = VARIANTES_LAPIN[1];
   const matLapin = () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0 });
-  const secours = construireLapin({ ...v, x: PLACE_LAPIN.x, y: dessusCoussin - 0.012, z: PLACE_LAPIN.z, ry: RY_LAPIN, e: PLACE_LAPIN.e }, { materiau: matLapin, paupieres: true });
+  const secours = construireLapin({ ...v, x: PLACE_LAPIN.x, y: dessusCoussin - 0.012, z: PLACE_LAPIN.z, ry: RY_LAPIN, e: PLACE_LAPIN.e }, { materiau: matLapin, paupieres: true, noeud: jour >= 22 });
   scene.add(secours);
   // Fourrure en couches : 16, ou 12 si le téléphone passe sous 30 images par seconde ; ?poils=N les fixe (essais).
   const pp = new URLSearchParams(location.search).get('poils');
