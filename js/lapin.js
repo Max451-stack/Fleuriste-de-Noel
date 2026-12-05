@@ -126,7 +126,10 @@ function matierePoils(t, base = null) {
   vec4 pz = texture2D(uPoils, uvp * uTuiles);
   float jarre = step(uT / (0.70 + 0.30 * pz.g), pz.r);
   float duvet = step(uT / (0.45 + 0.30 * pz.a), pz.b);
-  if (max(jarre, duvet) < 0.5 || vPo < 0.02) discard;`)
+  if (max(jarre, duvet) < 0.5 || vPo < 0.02) discard;
+  // couches vues par la tranche (bord de la silhouette) : effacées peu à peu, sinon on voit des marches
+  float face = abs(dot(normalize(vNormal), normalize(vViewPosition)));
+  if (face < 0.08 + 0.42 * uT) discard;`)
       .replace('#include <color_fragment>', `#include <color_fragment>
   diffuseColor.rgb *= mix(0.74, 1.12, uT);
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0), 0.08 * uT);   // pointes à peine éclaircies : les gris restent lisibles
