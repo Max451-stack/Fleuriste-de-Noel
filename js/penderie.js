@@ -4,7 +4,8 @@
 // accessoire pas encore arrivé : vignette grisée, un cintre et sa date (« le 13 »), jamais l'accessoire lui-même.
 // Le nom et la vignette d'un accessoire n'arrivent qu'avec lui : assets/lapin/modeles.json n'annonce que les tenues
 // sorties (« tenues » : { s2: "le bonnet", ... }) et assets/penderie/ n'a que leurs vignettes.
-// Le choix est gardé en mémoire locale ; une nouveauté est mise d'office la première fois qu'elle est là, une seule fois.
+// Le choix est gardé en mémoire locale ; une nouveauté de la semaine est mise d'office la première fois qu'elle est là,
+// une seule fois (un accessoire sans date, jamais).
 // Rien à gagner ni à perdre : ni jauge, ni compteur.
 
 const RACINE = new URL('../assets/', import.meta.url);
@@ -12,6 +13,7 @@ const CLE = 'fleuriste-penderie';
 const CLE_TENUES = 'fleuriste-tenues-vues'; // celle de js/lapin.js : une tenue montrée ici n'a plus de défilé à l'arrivée
 // Les accessoires prévus : leur place et leur jour d'arrivée (le reste vient avec eux).
 const CATALOGUE = [
+  { id: 'capsule', rangee: 'tete', jour: 0 }, // la capsule de bouteille posée de travers : là dès le premier jour
   { id: 's2', rangee: 'tete', jour: 7 },
   { id: 's3', rangee: 'tete', jour: 13 },
   { id: 's4', rangee: 'tete', jour: 19 },
@@ -68,11 +70,12 @@ export function creerPenderie(parent, { jour = 0, calme = false, lapin = () => n
   const porteDans = (rangee) => porte().find((id) => CATALOGUE.find((o) => o.id === id).rangee === rangee) || null;
   const sauver = () => ecrire(CLE, { choix, vues: [...vues] });
 
-  // Une nouveauté (sortie, jamais vue) est mise d'office, une seule fois ; la plus récente de sa rangée l'emporte.
+  // Une nouveauté de la semaine (sortie, jamais vue) est mise d'office, une seule fois ; la plus récente de sa rangée
+  // l'emporte. Un accessoire sans date (jour 0, la capsule) n'est jamais imposé : il attend d'être choisi.
   const pret = lireManifeste().then((m) => {
     const t = m?.tenues || {};
     noms = Object.fromEntries(CATALOGUE.filter((o) => t[o.id]).map((o) => [o.id, typeof t[o.id] === 'string' ? t[o.id] : `l'accessoire du ${o.jour}`]));
-    const nouvelles = CATALOGUE.filter((o) => sorti(o) && !vues.has(o.id)).sort((a, b) => a.jour - b.jour);
+    const nouvelles = CATALOGUE.filter((o) => o.jour > 0 && sorti(o) && !vues.has(o.id)).sort((a, b) => a.jour - b.jour);
     for (const o of nouvelles) { choix[o.rangee] = o.id; vues.add(o.id); }
     if (nouvelles.length) sauver();
     rendre();
@@ -94,7 +97,7 @@ export function creerPenderie(parent, { jour = 0, calme = false, lapin = () => n
       b.setAttribute('aria-label', `Un accessoire arrive le ${o.jour}`);
       return b;
     }
-    b.innerHTML = `<span class="penderie-disque"><img src="${new URL(`penderie/${o.id}.png`, RACINE).href}" alt="" width="52" height="52"></span><span class="penderie-legende">${noms[o.id]}</span>`;
+    b.innerHTML = `<span class="penderie-disque"><img src="${new URL(`penderie/${o.id}.png`, RACINE).href}" alt="" width="50" height="50"></span><span class="penderie-legende">${noms[o.id]}</span>`;
     b.setAttribute('aria-label', noms[o.id]);
     return b;
   }
