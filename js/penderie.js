@@ -22,6 +22,7 @@ const CATALOGUE = [
   { id: 's4', rangee: 'tete', jour: 19 },
   { id: 'noeud', rangee: 'cou', jour: 22 },
   { id: 'lunettes', rangee: 'visage', jour: 13 }, // les lunettes rondes, avec le béret
+  { id: 'bonnet_noel', rangee: 'tete', jour: 24 },
 ];
 const RANGEES = [['tete', 'Tête'], ['cou', 'Cou'], ['visage', 'Visage']];
 const CINTRE = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 8.5c0-1.6-1.2-2.5-2.3-2.5S7.6 6.8 7.6 8"/><path d="M12 8.5l8.6 6.7c.8.6.4 1.8-.6 1.8H4c-1 0-1.4-1.2-.6-1.8L12 8.5z"/></svg>';
