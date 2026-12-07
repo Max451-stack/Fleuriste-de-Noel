@@ -14,6 +14,7 @@ const CLE_TENUES = 'fleuriste-tenues-vues'; // celle de js/lapin.js : une tenue 
 // Les accessoires prévus : leur place et leur jour d'arrivée (le reste vient avec eux).
 const CATALOGUE = [
   { id: 'capsule', rangee: 'tete', jour: 0 }, // la capsule de bouteille posée de travers : là dès le premier jour
+  { id: 'couronne', rangee: 'tete', jour: 0 }, // la couronne : une fleur de plus par fleur offerte (js/couronne.js)
   { id: 's2', rangee: 'tete', jour: 7 },
   { id: 's3', rangee: 'tete', jour: 13 },
   { id: 's4', rangee: 'tete', jour: 19 },
