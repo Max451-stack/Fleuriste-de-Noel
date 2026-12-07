@@ -15,11 +15,11 @@ import { materiauNuitSquelette } from './maison.js';
 const RACINE = new URL('../assets/lapin/', import.meta.url);
 const TROIS_TOUCHERS = 1.6; // secondes : trois touchers d'affilée font sortir l'haltère
 // Clips qui commandent aussi les yeux : ils gardent les pistes des paupières, et pas de clignement pendant.
-const GARDE_YEUX = new Set(['caresse', 'dort', 'etale', 'reveil']);
+const GARDE_YEUX = new Set(['caresse', 'dort', 'etale', 'reveil', 'flop']);
 // Clips joués en boucle, jusqu'au suivant.
 const EN_BOUCLE = new Set(['caresse', 'dort']);
 // Gestes spontanés du coin, avec leur poids : après 12 à 25 s de repos sans toucher, jamais deux fois le même d'affilée.
-const SPONTANES = [['toilette', 3], ['renifle', 2], ['debout', 2], ['etale', 1]];
+const SPONTANES = [['toilette', 3], ['renifle', 2], ['debout', 2], ['etale', 1], ['flop', 1], ['menton', 2]];
 const SPONTANE_MIN = 12;
 const SPONTANE_MAX = 25;
 const RENDORMIR = 90; // secondes sans rien, la nuit, avant qu'il se rendorme
@@ -397,7 +397,7 @@ export function creerLapin(secours, { calme = false, tenues = [], nuit = false, 
     const actions = {};
     for (const c of gltf.animations) {
       const clip = c.clone();
-      // « cligne » ne commande que les paupières (il se joue par-dessus) ; caresse, dort, etale et reveil commandent
+      // « cligne » ne commande que les paupières (il se joue par-dessus) ; caresse, dort, etale, reveil et flop commandent
       // tout (les yeux compris) ; les autres laissent les paupières libres.
       if (clip.name === 'cligne') clip.tracks = clip.tracks.filter((t) => t.name.startsWith('paupiere'));
       else if (!GARDE_YEUX.has(clip.name)) clip.tracks = clip.tracks.filter((t) => !t.name.startsWith('paupiere'));
@@ -552,7 +552,8 @@ export function creerLapin(secours, { calme = false, tenues = [], nuit = false, 
     }
   }
   function appliquerRegard(dt) {
-    const libre = vie && !calme && modele.clip !== 'dort' && modele.clip !== 'etale';
+    // Couché (dort, étalé, flop), il ne tourne pas la tête vers le doigt : le cou se tordrait.
+    const libre = vie && !calme && modele.clip !== 'dort' && modele.clip !== 'etale' && modele.clip !== 'flop';
     const actif = regard.actif && libre;
     const cy = actif ? regard.cYaw : 0;
     const cp = actif ? regard.cPitch : 0;
