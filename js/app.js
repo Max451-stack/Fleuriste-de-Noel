@@ -381,7 +381,7 @@ export function demarrerApp(api) {
         ...(params.has('mfinale') && { finale: params.get('mfinale').split(',').map(Number) }),
         // Le coin du lapin (toucher le lapin) : le jour (sa garde-robe) et la fleur posée aujourd'hui (« Offrir une fleur ») ;
         // aucune fleur le jour du vase, un jour vidé, une surprise ou un jour sans choix. fleurDe(jour) : la même règle pour
-        // un autre jour (le rattrapage de la couronne, du 1er au 11).
+        // un autre jour (le rattrapage de la couronne, du 1er au 6).
         coin: {
           jour: aujourdhui,
           fleurDe,

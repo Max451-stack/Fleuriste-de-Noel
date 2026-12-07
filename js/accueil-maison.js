@@ -81,7 +81,7 @@ export function creerAccueilMaison(conteneur, { options = {}, calme = false, qua
   coinIndice.innerHTML = '<svg class="coin-main" viewBox="0 0 48 48" width="46" height="46" aria-hidden="true"><path d="M19 6c2 0 3.5 1.6 3.5 3.6V22l1-.2V17c0-2 1.5-3.4 3.3-3.4s3.2 1.4 3.2 3.4v5.4l.8-.1v-3c0-1.9 1.4-3.2 3.1-3.2s3.1 1.3 3.1 3.2V31c0 7.2-5.3 12-12.2 12-4.6 0-7.6-2-10.2-5.6l-6.3-8.8c-1.1-1.5-.8-3.5.7-4.5 1.4-1 3.3-.7 4.4.6l2.6 3V9.6C15.5 7.6 17 6 19 6z" fill="#FFF8EC" stroke="#3A2A1E" stroke-width="2" stroke-linejoin="round"/></svg><span>Caresse-le</span>';
   coinUi.append(coinMaison, coinFleur, coinIndice);
   conteneur.parentElement.appendChild(coinUi);
-  // La couronne de fleurs (js/couronne.js) : les fleurs offertes, et celles des jours 1 à 11 (rattrapage).
+  // La couronne de fleurs (js/couronne.js) : les fleurs offertes, et celles des jours 1 à 6 (rattrapage).
   const couronne = options.coin ? creerCouronne({ jour: jourCoin, fleurDe: options.coin.fleurDe || (() => null) }) : null;
   // La penderie (en haut à droite) : pendant qu'elle est ouverte, « Offrir une fleur » et l'indice s'effacent, et la
   // pièce remonte juste assez pour que le lapin reste entier au-dessus du panneau.

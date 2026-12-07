@@ -1,13 +1,13 @@
 // La couronne de fleurs du lapin (un accessoire de la penderie) : chaque fleur offerte (« Offrir une fleur », au plus une
-// par jour) y va, gardée en mémoire locale (jour -> couleur), même si la couronne n'est pas portée. Rattrapage : du 1er au
-// 11 (avant la penderie), la fleur mise dans le bouquet ce jour-là compte comme offerte, avec les règles de « Offrir une
-// fleur » (pas le jour du vase, ni un jour vidé, ni une surprise, ni un jour sans choix) ; à partir du 12, seules les fleurs
-// offertes comptent. La k-ième fleur, dans l'ordre des jours, allume l'emplacement « fleur_k » (js/lapin.js).
-// Rien à gagner ni à perdre : une couronne vide reste une jolie couronne.
+// par jour) y va, gardée en mémoire locale (jour -> couleur), même si la couronne n'est pas portée. Rattrapage : les jours
+// d'avant la mise en ligne de la penderie (le 7 décembre), donc du 1er au 6, la fleur mise dans le bouquet ce jour-là
+// compte comme offerte, avec les règles de « Offrir une fleur » (pas le jour du vase, ni un jour vidé, ni une surprise, ni
+// un jour sans choix) ; à partir du 7, seules les fleurs offertes comptent. La k-ième fleur, dans l'ordre des jours,
+// allume l'emplacement « fleur_k » (js/lapin.js). Rien à gagner ni à perdre : une couronne vide reste une jolie couronne.
 
 const CLE = 'fleuriste-couronne';
 const CLE_INDICE = 'fleuriste-couronne-indice';
-const DERNIER_RATTRAPAGE = 11;
+const DERNIER_RATTRAPAGE = 6; // la penderie est en ligne depuis le 7
 const PLACES = 24;
 
 function lire(cle, defaut) {
