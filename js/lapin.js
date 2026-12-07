@@ -177,6 +177,26 @@ function matierePoils(t, base = null, court = null) {
   return m;
 }
 
+// ---------- La couronne de fleurs (tenue « couronne » : le feuillage et 24 fleurs « fleur_01 » à « fleur_24 ») ----------
+// Les pétales (attribut _petale = 1, blancs dans le fichier) prennent la couleur de la fleur offerte ; le cœur reste jaune.
+// La géométrie d'une fleur est partagée par les lapins de l'accueil et du coin : la k-ième fleur a la même couleur partout.
+function teindrePetales(geo, couleur) {
+  const col = geo.attributes.color;
+  const pet = geo.attributes._petale;
+  if (!col || !pet || geo.userData.teinte === couleur) return;
+  if (!geo.userData.origine) {
+    geo.userData.origine = new Float32Array(col.count * 3);
+    for (let i = 0; i < col.count; i++) geo.userData.origine.set([col.getX(i), col.getY(i), col.getZ(i)], i * 3);
+  }
+  const c = new THREE.Color(couleur);
+  const o = geo.userData.origine;
+  for (let i = 0; i < col.count; i++) {
+    if (pet.getX(i) > 0.5) col.setXYZ(i, o[i * 3] * c.r, o[i * 3 + 1] * c.g, o[i * 3 + 2] * c.b);
+  }
+  col.needsUpdate = true;
+  geo.userData.teinte = couleur;
+}
+
 // ---------- Le lapin ----------
 // secours : le groupe du lapin procédural (construireLapin de js/maison.js), déjà dans la scène ; c'est aussi la zone de
 // toucher (ses maillages restent touchables même cachés) et il donne la place et l'échelle (son facteur e).
@@ -193,6 +213,7 @@ export function creerLapin(secours, { calme = false, tenues = [], nuit = false, 
   let habillage = Promise.resolve();
   const avecPoils = []; // { base, couches: [], tex }
   const regard = { yaw: 0, pitch: 0, cYaw: 0, cPitch: 0, actif: false };
+  let fleurs = []; // couleurs des fleurs de la couronne, dans l'ordre des jours
 
   // Un geste de la personne (toucher, caresse, doigt dans la pièce) : il ne fait rien de lui-même pendant un moment.
   function interagir() {
@@ -254,6 +275,11 @@ export function creerLapin(secours, { calme = false, tenues = [], nuit = false, 
     porter(liste) {
       tenues = liste;
       if (modele) habillage = habiller();
+    },
+    // Les fleurs de la couronne (couleurs, dans l'ordre des jours ; js/couronne.js) : la k-ième allume « fleur_k ».
+    couronne(liste) {
+      fleurs = liste.slice();
+      peindreCouronne();
     },
     // Nombre de couches de poils (le coin descend de 16 à 12 si le téléphone peine).
     couches(n) {
@@ -597,6 +623,16 @@ export function creerLapin(secours, { calme = false, tenues = [], nuit = false, 
     }
     return portes;
   }
+  // La couronne portée : une fleur visible par fleur offerte, les pétales dans sa couleur ; les autres places cachées.
+  function peindreCouronne() {
+    for (const m of modele?.tenues.get('couronne') || []) {
+      const r = /^fleur_(\d+)$/.exec(m.name);
+      if (!r) continue;
+      const c = fleurs[Number(r[1]) - 1];
+      m.visible = Boolean(c);
+      if (c) teindrePetales(m.geometry, c);
+    }
+  }
   async function habiller() {
     const m = await lireManifeste();
     if (!modele) return;
@@ -614,6 +650,7 @@ export function creerLapin(secours, { calme = false, tenues = [], nuit = false, 
       if (!gt || !modele.tenues.has(n)) continue;
       const portes = rattacher(gt, n);
       modele.tenues.set(n, portes);
+      if (n === 'couronne') peindreCouronne();
       if (portes.some((o) => avecPoils.some((p) => p.base === o))) regler(nbCouches);
     }
   }

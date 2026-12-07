@@ -1,0 +1,47 @@
+/* ---------- La penderie du coin du lapin (js/penderie.js) : bouton rond au cintre en haut à droite, panneau en bas.
+   Style du site : Georgia gras, crème, pastille verte #3F5E4A pour ce qu'il porte. Le panneau reste sous le lapin
+   (40 % de la hauteur au plus), dans la colonne 3:4 du coin ; cinq vignettes tiennent sur une rangée de 390 px ;
+   mode calme : sans animation. ---------- */
+.coin-penderie { position: absolute; top: calc(14px + env(safe-area-inset-top)); right: 12px; animation: coin-fondu 0.35s ease-out; }
+.coin-penderie[aria-expanded="true"] { background: rgba(251, 244, 230, 0.96); box-shadow: 0 0 0 2px #3F5E4A, 0 2px 8px rgba(58, 36, 22, 0.12); }
+.coin-penderie[hidden] { display: none; }
+
+.penderie {
+  position: absolute; left: 0; right: 0; bottom: 0; max-height: 40%; overflow-y: auto; pointer-events: auto; touch-action: pan-x;
+  padding: 8px 10px calc(10px + env(safe-area-inset-bottom)); border-radius: 20px 20px 0 0;
+  background: rgba(251, 244, 230, 0.97); color: #3A2416; box-shadow: 0 -8px 24px rgba(58, 36, 22, 0.2);
+  font-family: Georgia, 'Times New Roman', serif; animation: penderie-monte 0.28s ease-out;
+}
+.penderie[hidden] { display: none; }
+@keyframes penderie-monte { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+.penderie-tete { display: flex; align-items: center; justify-content: space-between; }
+.penderie-tete h2 { margin: 0; font: 700 18px Georgia, 'Times New Roman', serif; }
+.penderie-fermer {
+  width: 44px; height: 44px; margin-right: -6px; border: 0; border-radius: 22px; background: none; color: #3A2416;
+  font: 400 26px/1 Georgia, serif; cursor: pointer;
+}
+.penderie-fermer:focus-visible, .penderie-objet:focus-visible { outline: 3px solid rgba(201, 162, 117, 0.85); outline-offset: 2px; }
+.penderie-rangee { display: flex; align-items: center; gap: 6px; padding: 2px 0; }
+.penderie-place { flex: none; width: 40px; font: italic 700 14px Georgia, 'Times New Roman', serif; color: #7A5A3E; }
+.penderie-objets { display: flex; gap: 3px; overflow-x: auto; padding: 4px 2px 2px; scrollbar-width: none; }
+.penderie-objets::-webkit-scrollbar { display: none; }
+.penderie-objet {
+  flex: none; width: 62px; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 0; border: 0; background: none;
+  color: #3A2416; font: 700 11px/1.2 Georgia, 'Times New Roman', serif; text-align: center; cursor: pointer;
+}
+.penderie-disque {
+  width: 54px; height: 54px; border-radius: 27px; display: grid; place-items: center; overflow: hidden;
+  background: #F1E7D4; box-shadow: inset 0 0 0 1px #E2D3B8; color: #7A5A3E;
+}
+.penderie-disque img { width: 50px; height: 50px; object-fit: contain; }
+.penderie-objet:active .penderie-disque { scale: 0.95; }
+.penderie-objet[aria-pressed="true"] .penderie-disque { background: #E9EFE4; box-shadow: inset 0 0 0 3px #3F5E4A; color: #3F5E4A; }
+.penderie-objet[aria-pressed="true"] .penderie-legende { color: #3F5E4A; }
+.penderie-objet[aria-disabled="true"] { cursor: default; color: #9A8670; }
+.penderie-objet[aria-disabled="true"] .penderie-disque { background: #EBE2D2; color: #B5A48B; }
+.penderie-objet[aria-disabled="true"] .penderie-legende { font-weight: 400; font-style: italic; }
+.penderie-legende { white-space: nowrap; }
+
+.coin-ui.calme .coin-penderie, .coin-ui.calme .penderie { animation: none; }
+.coin-ui.calme .penderie-objet:active .penderie-disque { scale: none; }
+@media (prefers-reduced-motion: reduce) { .coin-penderie, .penderie { animation: none; } }

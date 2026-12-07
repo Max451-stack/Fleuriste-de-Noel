@@ -111,6 +111,17 @@ export function demarrerApp(api) {
     return null;
   }
 
+  // La fleur choisie un jour, celle qu'on peut offrir au lapin : pas le jour du vase, ni un jour vidé, ni une surprise, ni
+  // un jour sans choix (ni un jour futur).
+  function fleurDe(jour) {
+    if (jour < 1 || jour > 24 || jour > aujourdhui) return null;
+    const jl = jourDeLigne(jour);
+    const c = choix[jour];
+    if (jl === 1 || !c || c.surprise || vides.has(jour)) return null;
+    const ligne = ligneDe(jour);
+    return { espece: c.espece, couleur: hex(ligne, c.couleur), role: ROLE[jl], ligne };
+  }
+
   const optionComplete = (ligne, c) => ({ espece: c.espece, couleur: c.couleur, hex: hex(ligne, c.couleur) });
 
   // Éléments du bouquet d'une ligne, sauf éventuellement ceux d'un jour (qu'on est en train de remplacer).
@@ -369,17 +380,12 @@ export function demarrerApp(api) {
         ...(params.has('mpasse') && { lumierePassee: Number(params.get('mpasse')) }),
         ...(params.has('mfinale') && { finale: params.get('mfinale').split(',').map(Number) }),
         // Le coin du lapin (toucher le lapin) : le jour (sa garde-robe) et la fleur posée aujourd'hui (« Offrir une fleur ») ;
-        // aucune fleur le jour du vase, un jour vidé ou sans choix.
+        // aucune fleur le jour du vase, un jour vidé, une surprise ou un jour sans choix. fleurDe(jour) : la même règle pour
+        // un autre jour (le rattrapage de la couronne, du 1er au 6).
         coin: {
           jour: aujourdhui,
-          fleurDuJour: () => {
-            if (aujourdhui < 1 || aujourdhui > 24) return null;
-            const jl = jourDeLigne(aujourdhui);
-            const c = choix[aujourdhui];
-            if (jl === 1 || !c || c.surprise || vides.has(aujourdhui)) return null;
-            const ligne = ligneDe(aujourdhui);
-            return { espece: c.espece, couleur: hex(ligne, c.couleur), role: ROLE[jl], ligne };
-          },
+          fleurDe,
+          fleurDuJour: () => fleurDe(aujourdhui),
         },
       },
       calme: params.has('calme'),

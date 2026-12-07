@@ -9,6 +9,8 @@
 import * as THREE from 'three';
 import { construireMaison, UN } from './maison.js';
 import { creerLapin, tenuesDuJour } from './lapin.js';
+import { creerPenderie } from './penderie.js';
+import { creerCouronne } from './couronne.js';
 
 const CIBLE = new THREE.Vector3(0, 1.5, 0.2);
 const AZ = THREE.MathUtils.degToRad(-9);
@@ -79,6 +81,23 @@ export function creerAccueilMaison(conteneur, { options = {}, calme = false, qua
   coinIndice.innerHTML = '<svg class="coin-main" viewBox="0 0 48 48" width="46" height="46" aria-hidden="true"><path d="M19 6c2 0 3.5 1.6 3.5 3.6V22l1-.2V17c0-2 1.5-3.4 3.3-3.4s3.2 1.4 3.2 3.4v5.4l.8-.1v-3c0-1.9 1.4-3.2 3.1-3.2s3.1 1.3 3.1 3.2V31c0 7.2-5.3 12-12.2 12-4.6 0-7.6-2-10.2-5.6l-6.3-8.8c-1.1-1.5-.8-3.5.7-4.5 1.4-1 3.3-.7 4.4.6l2.6 3V9.6C15.5 7.6 17 6 19 6z" fill="#FFF8EC" stroke="#3A2A1E" stroke-width="2" stroke-linejoin="round"/></svg><span>Caresse-le</span>';
   coinUi.append(coinMaison, coinFleur, coinIndice);
   conteneur.parentElement.appendChild(coinUi);
+  // La couronne de fleurs (js/couronne.js) : les fleurs offertes, et celles des jours 1 à 6 (rattrapage).
+  const couronne = options.coin ? creerCouronne({ jour: jourCoin, fleurDe: options.coin.fleurDe || (() => null) }) : null;
+  // La penderie (en haut à droite) : pendant qu'elle est ouverte, « Offrir une fleur » et l'indice s'effacent, et la
+  // pièce remonte juste assez pour que le lapin reste entier au-dessus du panneau.
+  const penderie = options.coin ? creerPenderie(coinUi, {
+    jour: jourCoin,
+    calme: Boolean(reduit),
+    lapin: () => (mode === 'coin' ? coin?.lapin : null) || null,
+    quandOuverte: (ouverte) => {
+      coinFleur.hidden = ouverte || !options.coin?.fleurDuJour?.();
+      if (ouverte) cacherIndice();
+      if (!coin) return;
+      if (!ouverte) { coin.decaler(0); return; }
+      const haut = coinUi.querySelector('.penderie').getBoundingClientRect().top - renderer.domElement.getBoundingClientRect().top;
+      coin.decaler(Math.max(0, coin.basLapin() * colonne.h + 10 - haut));
+    },
+  }) : null;
   const CLE_INDICE = 'fleuriste-coin-indice';
   let indiceVu = false; // si le stockage est indisponible : une fois par chargement de la page
   let finIndice = 0;
@@ -105,12 +124,43 @@ export function creerAccueilMaison(conteneur, { options = {}, calme = false, qua
     coinIndice.hidden = true;
   }
   coinMaison.addEventListener('click', () => revenirDuCoin());
+  // « Offrir une fleur » : il la renifle, puis elle va dans sa couronne (une par jour au plus ; une seconde fois le même
+  // jour n'ajoute rien). Couronne pas portée : une seule fois, « Elle est dans sa couronne ».
   coinFleur.addEventListener('click', () => {
     if (!coin || coin.fleurEnCours) return;
     const f = options.coin?.fleurDuJour?.();
     if (!f) return;
-    coin.offrirFleur(options.apercu(f.espece, f.couleur, f.role, f.ligne));
+    coin.offrirFleur(options.apercu(f.espece, f.couleur, f.role, f.ligne), {
+      quandPartie: () => {
+        if (!couronne) return;
+        couronne.offrir(f.couleur);
+        const liste = couronne.couleurs();
+        coin.lapin.couronne(liste);
+        lapinAccueil?.couronne(liste);
+        if (!penderie?.porte().includes('couronne') && couronne.indiceUneFois()) montrerBulle('Elle est dans sa couronne');
+      },
+    });
   });
+  // Une petite bulle au-dessus de sa tête, le temps d'un instant.
+  const coinBulle = document.createElement('div');
+  coinBulle.className = 'coin-indice coin-bulle';
+  coinBulle.hidden = true;
+  coinBulle.innerHTML = '<span></span>';
+  coinUi.appendChild(coinBulle);
+  let finBulle = 0;
+  function montrerBulle(texte) {
+    const o = coin.lapin.attache('tete_haut');
+    const p = o.getWorldPosition(new THREE.Vector3());
+    coin.camera.updateMatrixWorld();
+    p.project(coin.camera);
+    const r = renderer.domElement.getBoundingClientRect();
+    coinBulle.querySelector('span').textContent = texte;
+    coinBulle.style.left = `${((p.x + 1) / 2) * (colonne.large ? colonne.w : r.width)}px`;
+    coinBulle.style.top = `${((1 - p.y) / 2) * r.height - 18}px`;
+    coinBulle.hidden = false;
+    clearTimeout(finBulle);
+    finBulle = setTimeout(() => { coinBulle.hidden = true; }, reduit ? 3500 : 3000);
+  }
   const ipsEl = IPS ? document.getElementById('ips') : null;
   let ipsImages = 0;
   let ipsT = performance.now();
@@ -174,7 +224,11 @@ export function creerAccueilMaison(conteneur, { options = {}, calme = false, qua
     if (maison) vider(maison);
     maison = construireMaison({ etats, ferme, ...options, fleursApercu: Boolean(options.apercu) });
     scene.add(maison);
-    lapinAccueil = maison.userData.lapin ? creerLapin(maison.userData.lapin, { calme: reduit, tenues: tenuesDuJour(jourCoin), nuit: true }) : null;
+    // Ce qu'il porte : le choix de la penderie (une fois le manifeste lu), sinon la tenue de la semaine.
+    lapinAccueil = maison.userData.lapin ? creerLapin(maison.userData.lapin, { calme: reduit, tenues: penderie ? [] : tenuesDuJour(jourCoin), nuit: true }) : null;
+    const l = lapinAccueil;
+    penderie?.pret.then((liste) => l?.porter(liste));
+    if (couronne) l?.couronne(couronne.couleurs());
     remplirPanneaux();
     window.__maison = { triangles: maison.userData.triangles, cellules: maison.userData.cellules.length, camera, renderer, maison, projeter: (v) => v.clone().project(camera), panneauxRestants: () => restants,
       lapin: () => lapinAccueil, coin: () => coin, mode: () => mode };
@@ -313,10 +367,11 @@ export function creerAccueilMaison(conteneur, { options = {}, calme = false, qua
     return null;
   }
   function preparerCoin() {
-    coinPret ||= import('./coin-lapin.js').then((m) => {
-      coin = m.construireCoin({ jour: jourCoin, calme: reduit, apercu: options.apercu, imageBouquet: imageBouquetEnCours, renderer });
+    coinPret ||= Promise.all([import('./coin-lapin.js'), penderie?.pret]).then(([m]) => {
+      coin = m.construireCoin({ jour: jourCoin, calme: reduit, apercu: options.apercu, imageBouquet: imageBouquetEnCours, renderer, tenues: penderie ? penderie.porte() : null });
       mesurerColonne();
       coin.cadrer(colonne.w, colonne.h);
+      if (couronne) coin.lapin.couronne(couronne.couleurs());
       return coin;
     });
     return coinPret;
@@ -347,8 +402,11 @@ export function creerAccueilMaison(conteneur, { options = {}, calme = false, qua
   function revenirDuCoin() {
     if (mode !== 'coin') return Promise.resolve();
     cacherIndice();
+    penderie?.fermer();
     coinUi.hidden = true;
     conteneur.parentElement.classList.remove('en-coin');
+    // Le petit lapin de l'accueil porte ce qui a été choisi dans la penderie.
+    if (penderie) lapinAccueil?.porter(penderie.porte());
     mode = 'proche';
     const v = vueLapin();
     camera.position.copy(v.pos);
@@ -378,6 +436,8 @@ export function creerAccueilMaison(conteneur, { options = {}, calme = false, qua
   function toucherCoin(ev) {
     cacherIndice();
     if (!coin) return;
+    // Penderie ouverte : toucher la pièce la ferme, sans autre geste.
+    if (penderie?.ouverte) { penderie.fermer(); return; }
     // La nuit : le premier toucher, où qu'il soit, le réveille.
     if (coin.lapin.endormi) { coin.lapin.reveiller(); return; }
     if (!surLapinCoin(ev)) {
