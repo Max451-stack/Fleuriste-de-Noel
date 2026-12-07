@@ -11,12 +11,14 @@
 const RACINE = new URL('../assets/', import.meta.url);
 const CLE = 'fleuriste-penderie';
 const CLE_TENUES = 'fleuriste-tenues-vues'; // celle de js/lapin.js : une tenue montrée ici n'a plus de défilé à l'arrivée
-// Les accessoires prévus : leur place et leur jour d'arrivée (le reste vient avec eux).
+// Les accessoires prévus : leur place et leur jour d'arrivée (le reste vient avec eux). Le même jour, le dernier de la
+// liste est mis d'office (le 19 : la toque, thème de la semaine, après les bois).
 const CATALOGUE = [
   { id: 'capsule', rangee: 'tete', jour: 0 }, // la capsule de bouteille posée de travers : là dès le premier jour
   { id: 'couronne', rangee: 'tete', jour: 0 }, // la couronne : une fleur de plus par fleur offerte (js/couronne.js)
   { id: 's2', rangee: 'tete', jour: 7 },
   { id: 's3', rangee: 'tete', jour: 13 },
+  { id: 'bois', rangee: 'tete', jour: 19 },
   { id: 's4', rangee: 'tete', jour: 19 },
   { id: 'noeud', rangee: 'cou', jour: 22 },
   { id: 'lunettes', rangee: 'visage', jour: 13 }, // les lunettes rondes, avec le béret
