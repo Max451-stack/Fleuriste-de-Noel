@@ -49,10 +49,10 @@ const RY_LAPIN = AZIMUT - 0.42;
 const LARGEUR_LAPIN = 0.31; // largeur du lapin vu de trois quarts (vraie grandeur), pour qu'il occupe 45 % de la largeur
 const PART_LARGEUR = 0.45;
 const HAUTEUR_LAPIN = 0.64; // le lapin un peu sous le milieu de l'image (part de la hauteur depuis le haut)
-// Fleur offerte : il la renifle au moins 1 s, puis la grignote au moins 2,2 s (un clip plus court recommence).
+// Fleur offerte : il la renifle au moins 1 s (un clip plus court recommence), puis elle monte vers sa couronne.
 const RENIFLE_MIN = 1.0;
 const TAILLE_FLEUR = 0.15; // taille de la petite fleur offerte, en vraie grandeur
-const GRIGNOTE_MIN = 2.2;
+const DUREE_VERS_COURONNE = 0.5; // la fleur quitte sa bouche et monte vers sa couronne
 const COUCHES = 16; // couches de poils dans le coin (aucune sur l'accueil, où il est petit)
 const COUCHES_PEINE = 12; // si le téléphone passe sous 30 images par seconde
 
@@ -561,10 +561,11 @@ export function construireCoin({ jour = 0, calme = false, apercu = null, imageBo
   }
 
   // ---------- La fleur offerte ----------
-  // Une petite image de la fleur posée aujourd'hui, tenue à la bouche : il la renifle, la grignote, elle disparaît.
-  // Rien ne change dans le bouquet ni dans la sauvegarde.
-  let fleur = null; // { sprite, t, phase, duree }
-  function offrirFleur(url) {
+  // Une petite image de la fleur posée aujourd'hui, tenue à la bouche : il la renifle, puis elle quitte sa bouche et monte
+  // vers sa couronne (il ne la mange plus) ; quandPartie() est appelé à ce moment-là (la couronne gagne sa fleur). Mode
+  // calme : la fleur disparaît d'un coup après le reniflement. Rien ne change dans le bouquet.
+  let fleur = null; // { sprite, t, phase, duree, base, quandPartie, depart, cible }
+  function offrirFleur(url, { quandPartie = null } = {}) {
     if (fleur || !url) return false;
     const tex = new THREE.TextureLoader().load(url);
     tex.colorSpace = THREE.SRGBColorSpace;
@@ -579,7 +580,7 @@ export function construireCoin({ jour = 0, calme = false, apercu = null, imageBo
     const pS = pB.clone().addScaledVector(camera.position.clone().sub(pB).normalize(), 0.05).add(new THREE.Vector3(0, -0.012, 0));
     bouche.add(sprite);
     sprite.position.copy(bouche.worldToLocal(pS));
-    fleur = { sprite, t: 0, phase: 'renifle', duree: Math.max(RENIFLE_MIN, lapin.jouer('renifle') || 0), base: TAILLE_FLEUR / ech };
+    fleur = { sprite, t: 0, phase: 'renifle', duree: Math.max(RENIFLE_MIN, lapin.jouer('renifle') || 0), base: TAILLE_FLEUR / ech, quandPartie };
     return true;
   }
   function finirFleur() {
@@ -593,24 +594,31 @@ export function construireCoin({ jour = 0, calme = false, apercu = null, imageBo
   function animerFleur(dt) {
     if (!fleur) return;
     fleur.t += dt;
-    // Un clip plus court que sa phase (renifler, grignoter) recommence jusqu'au bout de la phase.
-    if (fleur.t < fleur.duree - 0.3 && lapin.etat().clip !== fleur.phase) lapin.jouer(fleur.phase);
-    if (fleur.phase === 'renifle' && fleur.t >= fleur.duree) {
-      fleur.phase = 'grignote';
+    if (fleur.phase === 'renifle') {
+      // Un clip plus court que le reniflement recommence jusqu'au bout.
+      if (fleur.t < fleur.duree - 0.3 && lapin.etat().clip !== 'renifle') lapin.jouer('renifle');
+      if (fleur.t < fleur.duree) return;
+      // La fleur quitte sa bouche : elle est dans sa couronne.
+      fleur.quandPartie?.();
+      if (calme) { finirFleur(); return; }
+      fleur.phase = 'couronne';
       fleur.t = 0;
-      fleur.duree = Math.max(GRIGNOTE_MIN, lapin.jouer('grignote') || 0);
-    } else if (fleur.phase === 'grignote') {
-      if (calme) {
-        // Mode calme : la fleur disparaît d'un coup, sans animation.
-        if (fleur.t >= 1.2) finirFleur();
-        return;
-      }
-      const k = Math.min(1, fleur.t / fleur.duree);
-      fleur.sprite.scale.setScalar(fleur.base * (1 - 0.85 * k));
-      fleur.sprite.material.opacity = 1 - Math.max(0, (k - 0.7) / 0.3);
-      if (k >= 1) finirFleur();
+      scene.attach(fleur.sprite); // garde sa place, en coordonnées de la pièce
+      fleur.depart = fleur.sprite.position.clone();
+      fleur.cible = lapin.attache('tete_haut').getWorldPosition(new THREE.Vector3());
+      fleur.echelle = fleur.sprite.scale.x;
+      lapin.jouer('repos');
+      return;
     }
+    // Vers la couronne : elle monte, rapetisse et s'efface.
+    const k = Math.min(1, fleur.t / DUREE_VERS_COURONNE);
+    const e = k * k * (3 - 2 * k);
+    fleur.sprite.position.lerpVectors(fleur.depart, fleur.cible, e);
+    fleur.sprite.scale.setScalar(fleur.echelle * (1 - 0.75 * e));
+    fleur.sprite.material.opacity = 1 - Math.max(0, (k - 0.6) / 0.4);
+    if (k >= 1) finirFleur();
   }
+
 
   return {
     scene,
