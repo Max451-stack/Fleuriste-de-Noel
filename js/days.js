@@ -34,12 +34,12 @@ export const JOURS = {
   11: { ligne: 'II', lot: 2, role: 'ligne', message: 'TGEgbGlnbmUsIGNlbGxlIHF1aSBkb25uZSBs4oCZw6lsYW4uIFF1b2kgcXXigJlpbCBzZSBwYXNzZSBjw7R0w6kgYm91bG90IGVuIGNlIG1vbWVudCwgdOKAmWVuIGFzIMOgIHJldmVuZHJlIPCfpJ4=', options: [{ espece: 'eremurus', couleur: 2 }, { espece: 'kangourou', couleur: 3 }, { espece: 'orchidee', couleur: 0 }] },
   12: { ligne: 'II', lot: 2, role: 'folle', message: 'U2kgdOKAmWFzIGNob2lzaSBsZSBuw6lwZW50aMOocywgc2FjaGUgcXXigJlpbCBtYW5nZSBkZXMgaW5zZWN0ZXMuIFRyYWhpc29uIPCfmKwgU2lub24sIG1lcmNpIHBvdXIgdGEgbG95YXV0w6kg8J+Qng==', options: [{ espece: 'nepenthes', couleur: 4 }, { espece: 'fuchsia', couleur: 3 }, { espece: 'amarante', couleur: 0 }] },
   // Ligne III (lot 3)
-  13: { ligne: 'III', lot: 3, role: 'vase', message: null, options: [{ espece: 'jarre', couleur: 2 }, { espece: 'potiche', couleur: 0 }, { espece: 'rond', couleur: 4 }] },
-  14: { ligne: 'III', lot: 3, role: 'vedette', message: null, options: [{ espece: 'dahlia', couleur: 0 }, { espece: 'anemone', couleur: 3 }, { espece: 'leucospermum', couleur: 1 }] },
-  15: { ligne: 'III', lot: 3, role: 'vedette', message: null, options: [{ espece: 'gomphrena', couleur: 3 }, { espece: 'anemone', couleur: 2 }, { espece: 'leucospermum', couleur: 0 }] },
-  16: { ligne: 'III', lot: 3, role: 'vedette', message: null, options: [{ espece: 'dahlia', couleur: 3 }, { espece: 'gomphrena', couleur: 0 }, { espece: 'gloriosa', couleur: 2 }] },
-  17: { ligne: 'III', lot: 3, role: 'ligne', message: null, options: [{ espece: 'eremurus', couleur: 1 }, { espece: 'kangourou', couleur: 2 }, { espece: 'orchidee', couleur: 0 }] },
-  18: { ligne: 'III', lot: 3, role: 'folle', message: null, options: [{ espece: 'lanterne', couleur: 0 }, { espece: 'nepenthes', couleur: 4 }, { espece: 'gloriosa', couleur: 1 }] },
+  13: { ligne: 'III', lot: 3, role: 'vase', message: 'Q2V0dGUgc2VtYWluZSwgbGUgZmxldXJpc3RlIGEgc29ydGkgbGVzIHBpbmNlYXV4LiBKZSB0ZSBwcsOpdmllbnMsIGxhIHBlaW50cmUgaWNpIGPigJllc3QgdG9pIDogc29pcyBpbmR1bGdlbnRlIPCfjqg=', options: [{ espece: 'jarre', couleur: 2 }, { espece: 'potiche', couleur: 0 }, { espece: 'rond', couleur: 4 }] },
+  14: { ligne: 'III', lot: 3, role: 'vedette', message: 'RnVuIGZhY3QgOiBNb25ldCBjb2xsZWN0aW9ubmFpdCBsZXMgZXN0YW1wZXMgamFwb25haXNlcy4gVG9pLCB0dSBjb21wdGVzIGNhcnLDqW1lbnQgYWxsZXIgYXUgSmFwb24uIFVuIHBvaW50IHBhcnRvdXQg8J+Xvg==', options: [{ espece: 'dahlia', couleur: 0 }, { espece: 'anemone', couleur: 3 }, { espece: 'leucospermum', couleur: 1 }] },
+  15: { ligne: 'III', lot: 3, role: 'vedette', message: 'TWktZMOpY2VtYnJlLiBEw6lqw6AgbGEgbW9pdGnDqSBkdSBjaGVtaW4sIGV0IGZyYW5jaGVtZW50IHR1IGfDqHJlcyDwn5Kq', options: [{ espece: 'gomphrena', couleur: 3 }, { espece: 'anemone', couleur: 2 }, { espece: 'leucospermum', couleur: 0 }] },
+  16: { ligne: 'III', lot: 3, role: 'vedette', message: 'TGUgbW90IMKrIGltcHJlc3Npb25uaXNtZSDCuyB2aWVudCBk4oCZdW4gY3JpdGlxdWUgcXVpIHNlIG1vcXVhaXQgZOKAmXVuIHRhYmxlYXUgZGUgTW9uZXQuIENvbW1lIHF1b2ksIHVuZSB2YW5uZSBwZXV0IGxhbmNlciB1bmUgY2FycmnDqHJlIPCfmIw=', options: [{ espece: 'dahlia', couleur: 3 }, { espece: 'gomphrena', couleur: 0 }, { espece: 'gloriosa', couleur: 2 }] },
+  17: { ligne: 'III', lot: 3, role: 'ligne', message: 'UGx1cyBxdeKAmXVuZSBzZW1haW5lIGF2YW50IE5vw6tsLiBMZSByb3VnZS1nb3JnZSBjb21tZW5jZSDDoCBzdHJlc3NlciBwb3VyIHNlcyBjYWRlYXV4IPCfkKY=', options: [{ espece: 'eremurus', couleur: 1 }, { espece: 'kangourou', couleur: 2 }, { espece: 'orchidee', couleur: 0 }] },
+  18: { ligne: 'III', lot: 3, role: 'folle', message: 'VHJvaXNpw6htZSB2YXNlIHRlcm1pbsOpIPCfjokgQ2VsdWktbMOgLCBpbCBlc3QgY2FycsOpbWVudCBlbmNhZHJhYmxlLiBFbmZpbiwgc2kgdHUgYWNjcm9jaGFpcyBkZXMgdHJ1Y3MgY2hleiB0b2kg8J+ZhA==', options: [{ espece: 'lanterne', couleur: 0 }, { espece: 'nepenthes', couleur: 4 }, { espece: 'gloriosa', couleur: 1 }] },
   // Ligne IV (lot 4)
   19: { ligne: 'IV', lot: 4, role: 'vase', message: null, options: [{ espece: 'jarre', couleur: 1 }, { espece: 'potiche', couleur: 0 }, { espece: 'rond', couleur: 2 }] },
   20: { ligne: 'IV', lot: 4, role: 'vedette', message: null, options: [{ espece: 'protea', couleur: 1 }, { espece: 'anemone', couleur: 2 }, { espece: 'nerine', couleur: 0 }] },
@@ -64,7 +64,7 @@ export const MESSAGE_SUITE_ARRIVE = 'La suite arrive.';
 // Dernier lot publié : ses jours (et ceux des lots précédents) montrent leurs vraies options et leur mot du jour.
 // Écrit par `node tools/mots.mjs --lot N` en même temps que les mots ; ne pas le changer à la main. ?lot=N le remplace
 // pour les essais.
-export const LOT_PUBLIE = 2;
+export const LOT_PUBLIE = 3;
 export const OPTIONS_PAR_DEFAUT = {
   I: {
     vase: JOURS[1].options,
