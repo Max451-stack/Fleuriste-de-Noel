@@ -11,6 +11,7 @@
 
 import * as THREE from 'three';
 import { materiauNuitSquelette } from './maison.js';
+import { paramEssai } from './essais.js';
 
 const RACINE = new URL('../assets/lapin/', import.meta.url);
 const TROIS_TOUCHERS = 1.6; // secondes : trois touchers d'affilée font sortir l'haltère
@@ -26,9 +27,9 @@ const RENDORMIR = 90; // secondes sans rien, la nuit, avant qu'il se rendorme
 const CLE_TENUES = 'fleuriste-tenues-vues'; // tenues déjà montrées par un défilé (stockage local)
 const P = new URLSearchParams(location.search);
 
-// La nuit : de 23 h à 7 h, à l'heure du téléphone ; ?heure=23:30 la simule (essais).
+// La nuit : de 23 h à 7 h, à l'heure du téléphone ; ?heure=23:30 la simule (essais, en local seulement : js/essais.js).
 function heure() {
-  const h = P.get('heure');
+  const h = paramEssai('heure');
   if (h) {
     const [a, b = '0'] = h.split(':');
     const v = Number(a) + Number(b) / 60;

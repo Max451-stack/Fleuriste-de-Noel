@@ -6,6 +6,7 @@
 // écran de bienvenue au premier lancement (ajout à l'écran d'accueil), mot du jour encodé dans js/days.js.
 
 import { JOURS as PLAN, NOMS_COULEURS, MESSAGE_SUITE_ARRIVE, ROLES, LOT_PUBLIE } from './days.js';
+import { paramEssai } from './essais.js';
 import { FLEURS, VASES_NOMS } from './flowers.js';
 import { PALETTES, VASES } from './palettes.js';
 import { optionsDuJour, elementsDuChoix, jourGlobal } from './composition.js';
@@ -18,9 +19,11 @@ const ligneDe = (jour) => LIGNES[Math.floor((jour - 1) / 6)];
 const jourDeLigne = (jour) => ((jour - 1) % 6) + 1;
 const ROLE = { 1: 'vase', 2: 'vedette', 3: 'vedette', 4: 'vedette', 5: 'ligne', 6: 'folle' };
 
-// Jour du calendrier selon l'horloge locale (ou ?date=AAAA-MM-JJ) : 0 avant le 1er décembre, 1 à 24, puis 24.
-function jourDuJour(params) {
-  const d = params.get('date') ? new Date(params.get('date') + 'T12:00:00') : new Date();
+// Jour du calendrier selon l'horloge locale (ou ?date=AAAA-MM-JJ, en local seulement : js/essais.js) : 0 avant le
+// 1er décembre, 1 à 24, puis 24.
+function jourDuJour() {
+  const essai = paramEssai('date');
+  const d = essai ? new Date(essai + 'T12:00:00') : new Date();
   if (Number.isNaN(d.getTime())) return 0;
   const y = d.getFullYear();
   const m = d.getMonth();
@@ -52,8 +55,8 @@ const creer = (tag, classe, texte) => {
 
 export function demarrerApp(api) {
   const params = new URLSearchParams(location.search);
-  const aujourdhui = jourDuJour(params);
-  const lotPublie = Number(params.get('lot')) || LOT_PUBLIE; // lot publié (js/days.js) ; ?lot=N pour les essais
+  const aujourdhui = jourDuJour();
+  const lotPublie = Number(paramEssai('lot')) || LOT_PUBLIE; // lot publié (js/days.js) ; ?lot=N pour les essais, en local
   // Choix restaurés depuis le lien (prioritaire) ou la copie locale ; jour -> { espece, couleur, surprise }.
   const { choix, source } = restaurer();
   let sauvegardePrevue = false;
