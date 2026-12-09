@@ -20,6 +20,8 @@ const DUREE_FINALE = 1.6; // secondes : entrée dans la vitrine, le 24 décembre
 const DOIGT = 44; // px CSS : taille minimale d'une zone à toucher
 const CARESSES_BINKY = 4; // caresses avant un binky
 const BINKY_MIN = 10; // secondes entre deux binkies
+const CARESSE_FLOP = 4; // secondes de caresse sans interruption : au lever du doigt, il se laisse tomber sur le flanc
+const FLOP_MIN = 45; // secondes entre deux flops après une caresse
 const P = new URLSearchParams(location.search);
 const IPS = P.has('ips') || P.has('debug');
 
@@ -425,8 +427,10 @@ export function creerAccueilMaison(conteneur, { options = {}, calme = false, qua
     return animerVers({ pos: posRepos(), cible: CIBLE.clone() }).then(() => { mode = 'repos'; derive = 0; });
   }
   // Caresse : glisser le doigt sur lui joue « caresse » tant que le doigt bouge ; un toucher sans glisser : bond (trois
-  // d'affilée : l'haltère) ; après quatre caresses, un binky (au plus un toutes les 10 secondes).
+  // d'affilée : l'haltère) ; après quatre caresses, un binky (au plus un toutes les 10 secondes) ; une caresse de 4 s sans
+  // interruption : le flop au lever du doigt (au plus un toutes les 45 s).
   let caresse = { trait: null, active: false, dernier: 0, nombre: 0, binky: -Infinity };
+  let flopCaresse = -Infinity;
   const surLapinCoin = (ev) => {
     const r = renderer.domElement.getBoundingClientRect();
     const x0 = colonne.large ? colonne.x : 0;
@@ -471,6 +475,8 @@ export function creerAccueilMaison(conteneur, { options = {}, calme = false, qua
     caresse.dernier = performance.now();
     if (!caresse.active) {
       caresse.active = true;
+      caresse.debut = caresse.dernier;
+      caresse.auReveil = coin.lapin.endormi || coin.lapin.etat().clip === 'reveil';
       coin.lapin.jouer('caresse');
     }
   });
@@ -485,8 +491,17 @@ export function creerAccueilMaison(conteneur, { options = {}, calme = false, qua
       coin.lapin.toucher();
       return;
     }
-    caresse.nombre++;
     const t = performance.now() / 1000;
+    // Une longue caresse (4 s sans interruption) : il se laisse tomber sur le flanc au lever du doigt, au lieu de revenir
+    // au repos ; ce trait ne compte pas pour le binky. Rien en mode calme, endormi ou au réveil, ni plus d'un toutes les 45 s.
+    const longue = caresse.active && (caresse.dernier - caresse.debut) / 1000 >= CARESSE_FLOP;
+    if (longue && !reduit && coin.lapin.modele && !coin.lapin.endormi && !caresse.auReveil && t - flopCaresse >= FLOP_MIN) {
+      flopCaresse = t;
+      caresse.active = false;
+      coin.lapin.jouer('flop');
+      return;
+    }
+    caresse.nombre++;
     if (caresse.nombre >= CARESSES_BINKY && t - caresse.binky >= BINKY_MIN) {
       caresse.nombre = 0;
       caresse.binky = t;

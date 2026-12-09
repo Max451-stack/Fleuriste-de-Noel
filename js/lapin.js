@@ -20,7 +20,7 @@ const GARDE_YEUX = new Set(['caresse', 'dort', 'etale', 'reveil', 'flop']);
 // Clips joués en boucle, jusqu'au suivant.
 const EN_BOUCLE = new Set(['caresse', 'dort']);
 // Gestes spontanés du coin, avec leur poids : après 12 à 25 s de repos sans toucher, jamais deux fois le même d'affilée.
-const SPONTANES = [['toilette', 3], ['renifle', 2], ['debout', 2], ['etale', 1], ['flop', 1], ['menton', 2]];
+const SPONTANES = [['toilette', 3], ['renifle', 2], ['debout', 2], ['etale', 1], ['flop', 0.5], ['menton', 2]];
 const SPONTANE_MIN = 12;
 const SPONTANE_MAX = 25;
 const RENDORMIR = 90; // secondes sans rien, la nuit, avant qu'il se rendorme
