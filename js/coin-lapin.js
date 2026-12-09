@@ -55,6 +55,9 @@ const TAILLE_FLEUR = 0.15; // taille de la petite fleur offerte, en vraie grande
 const DUREE_VERS_COURONNE = 0.5; // la fleur quitte sa bouche et monte vers sa couronne
 const COUCHES = 16; // couches de poils dans le coin (aucune sur l'accueil, où il est petit)
 const COUCHES_PEINE = 12; // si le téléphone passe sous 30 images par seconde
+// Ombre de contact du lapin (vraie grandeur) : taille assis, allongement couché, effet d'un saut (par mètre de hauteur).
+// dyAssis : la tête au-dessus du bassin, assis au repos (vraie grandeur dans le coin).
+const OMBRE = { longueur: 0.46, largeur: 0.4, allonge: 0.3, opacite: 0.35, sautEchelle: 4, sautPali: 6, dyAssis: 0.071 };
 
 // ---------- Le décor cuit (Blender) ----------
 // Deux maillages, « grand » (murs, lambris, plancher, tapis) et « objets » (panier garni, seaux, étagère, fenêtre, cadre,
@@ -437,11 +440,12 @@ export function construireCoin({ jour = 0, calme = false, apercu = null, imageBo
   cible.position.set(PLACE_LAPIN.x, 0.2, PLACE_LAPIN.z);
   scene.add(cible);
   // Les lumières du banc d'essai, placées comme là-bas par rapport à la caméra (repère : droite de l'image, haut, vers la
-  // caméra) : ciel doux, lumière principale chaude de devant à gauche, contre-jour froid derrière.
+  // caméra) : ciel doux, lumière principale chaude de devant à gauche, contre-jour froid derrière. La principale et le
+  // ciel baissés de 12 % (planche B du 9 décembre) : le lapin ressortait un peu plus clair que la pièce.
   const droite = new THREE.Vector3(Math.cos(AZIMUT), 0, -Math.sin(AZIMUT));
   const versCamera = new THREE.Vector3(Math.sin(AZIMUT), 0, Math.cos(AZIMUT));
   const commeAuBanc = (x, y, z) => droite.clone().multiplyScalar(x).add(versCamera.clone().multiplyScalar(z)).setY(y).add(cible.position);
-  const cle = new THREE.DirectionalLight('#FFE2C4', 1.9);
+  const cle = new THREE.DirectionalLight('#FFE2C4', 1.9 * 0.88);
   cle.position.copy(commeAuBanc(-0.5, 0.7, 0.6));
   cle.target = cible;
   const contre = new THREE.DirectionalLight('#D4E2FF', 1.6);
@@ -454,7 +458,7 @@ export function construireCoin({ jour = 0, calme = false, apercu = null, imageBo
   const lune = new THREE.DirectionalLight('#9DB3EC', 0.45);
   lune.position.set(K - 1.4, 1.5, FEN.z);
   lune.target = cible;
-  scene.add(cle, contre, lampe, lune, new THREE.HemisphereLight('#FFF4E8', '#8A7F74', 0.9));
+  scene.add(cle, contre, lampe, lune, new THREE.HemisphereLight('#FFF4E8', '#8A7F74', 0.9 * 0.88));
 
   // ---------- Le décor : celui de Blender s'il est là, sinon le procédural, remplacé dès que le cuit arrive ----------
   let procedural = null;
@@ -500,6 +504,79 @@ export function construireCoin({ jour = 0, calme = false, apercu = null, imageBo
   // vie : le regard qui suit le doigt, les gestes spontanés, le sommeil de la nuit et le défilé d'une nouvelle tenue.
   // Ce qu'il porte : le choix de la penderie (js/penderie.js), sinon la tenue de la semaine.
   const lapin = creerLapin(secours, { calme, tenues: tenues ?? tenuesDuJour(jour), couches: couchesFixees ?? COUCHES, vie: true });
+
+  // ---------- Ombre de contact du lapin de Blender : un dégradé doux posé sur le coussin (un seul appel de dessin) ----------
+  // Elle suit ses os à chaque image (racine, bassin, tête), s'allonge dans l'axe du corps quand il est couché (étalé, flop :
+  // le dos devient horizontal), rétrécit et pâlit quand il saute (bond, binky). Fixe en mode calme. Le lapin procédural
+  // de secours garde sa petite ombre.
+  const ombre = (() => {
+    const t = document.createElement('canvas');
+    t.width = t.height = 64;
+    const g = t.getContext('2d');
+    const d = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    d.addColorStop(0, 'rgba(255,255,255,1)');
+    d.addColorStop(0.6, 'rgba(255,255,255,0.8)');
+    d.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = d;
+    g.fillRect(0, 0, 64, 64);
+    const carte = new THREE.CanvasTexture(t);
+    const geo = new THREE.PlaneGeometry(1, 1, 10, 10);
+    const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: carte, color: '#3A2418', transparent: true, opacity: OMBRE.opacite, depthWrite: false }));
+    m.name = 'ombre-lapin';
+    m.frustumCulled = false;
+    m.renderOrder = -1;
+    m.visible = false;
+    scene.add(m);
+    return { m, uv: Float32Array.from(geo.attributes.position.array), os: null, posee: false };
+  })();
+  const _a = new THREE.Vector3();
+  const _b = new THREE.Vector3();
+  const _c = new THREE.Vector3();
+  // Le dessus du coussin (ellipsoïde) : l'ombre y reste (rien sur l'osier ni dehors), un peu au-dessus pour ne pas s'y mêler.
+  const RC = { x: PLACE_LAPIN.x, y: basPanier + 0.07, z: PLACE_LAPIN.z, rx: RP * 0.93, ry: 0.05, rz: RP * 0.88 };
+  function poserOmbre() {
+    if (!ombre.os) {
+      if (!lapin.modele) return;
+      const R = scene.getObjectByName('lapin-modele');
+      const os = R && ['racine', 'bassin', 'tete'].map((n) => R.getObjectByName(n));
+      if (!os || os.some((o) => !o)) return;
+      ombre.os = os;
+      secours.getObjectByName('ombre')?.removeFromParent();
+      ombre.m.visible = true;
+    } else if (calme && ombre.posee) return;
+    const [racine, bassin, tete] = ombre.os;
+    racine.getWorldPosition(_a);
+    bassin.getWorldPosition(_b);
+    tete.getWorldPosition(_c);
+    ombre.posee = true;
+    // Couché : la tête descend au niveau du bassin (0 assis, 1 tout à fait couché).
+    const couche = THREE.MathUtils.clamp(1 - (_c.y - _b.y) / OMBRE.dyAssis, 0, 1);
+    // En l'air (bond, binky seulement : couché, la racine monte aussi) : hauteur de la racine au-dessus du repos.
+    const clip = lapin.etat().clip;
+    const h = clip === 'bond' || clip === 'binky' ? Math.max(0, _a.y - secours.position.y) : 0;
+    const cx = (_a.x + _b.x + _c.x) / 3;
+    const cz = (_a.z + _b.z + _c.z) / 3;
+    let ax = _c.x - _b.x;
+    let az = _c.z - _b.z;
+    const n = Math.hypot(ax, az) || 1;
+    ax /= n; az /= n;
+    const s = 1 - Math.min(0.5, h * OMBRE.sautEchelle);
+    const L = OMBRE.longueur * (1 + OMBRE.allonge * couche) * s;
+    const W = OMBRE.largeur * s;
+    ombre.m.material.opacity = OMBRE.opacite * (1 - Math.min(0.7, h * OMBRE.sautPali));
+    const pos = ombre.m.geometry.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      // Dans le plan de la géométrie : x en travers du corps, y dans l'axe (de la queue vers la tête).
+      const u = ombre.uv[i * 3] * W;
+      const v = ombre.uv[i * 3 + 1] * L;
+      let x = (cx + ax * v - az * u - RC.x) / RC.rx;
+      let z = (cz + az * v + ax * u - RC.z) / RC.rz;
+      const r = Math.hypot(x, z);
+      if (r > 0.96) { x *= 0.96 / r; z *= 0.96 / r; }
+      pos.setXYZ(i, RC.x + x * RC.rx, RC.y + RC.ry * Math.sqrt(Math.max(0, 1 - x * x - z * z)) + 0.003, RC.z + z * RC.rz);
+    }
+    pos.needsUpdate = true;
+  }
   const mesure = { debut: 0, images: 0, dernier: 0, fini: couchesFixees !== null };
   function surveillerFluidite() {
     if (mesure.fini || !lapin.modele) return;
@@ -632,6 +709,7 @@ export function construireCoin({ jour = 0, calme = false, apercu = null, imageBo
     animer(dt) {
       surveillerFluidite();
       lapin.animer(dt);
+      poserOmbre();
       animerFleur(dt);
       if (decalage.v !== decalage.cible) {
         const e = decalage.cible - decalage.v;
