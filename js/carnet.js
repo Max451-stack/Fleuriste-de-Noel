@@ -57,3 +57,36 @@ export function creerCarnet(parent, { confiance, nom = '', quandFerme = () => {}
 
   return { ouvrir, fermer, get ouvert() { return ouvert; } };
 }
+
+// La carte du mot de la fleur (dernier palier) : même style que le carnet ; son nom en titre, le mot dessous.
+export function creerCarteMot(parent, { nom = '' } = {}) {
+  const fond = document.createElement('div');
+  fond.className = 'carnet-fond';
+  fond.hidden = true;
+  fond.innerHTML = `<section class="carnet carnet-mot" role="dialog" aria-modal="true" aria-labelledby="mot-titre">
+    <header class="carnet-tete"><h2 id="mot-titre"></h2><button type="button" class="carnet-fermer" aria-label="Fermer le mot">×</button></header>
+    <p class="carnet-sous-titre">Le mot de la fleur</p><p class="carnet-mot-texte"></p></section>`;
+  parent.appendChild(fond);
+  const carte = fond.querySelector('.carnet');
+  fond.querySelector('#mot-titre').textContent = nom;
+  let ouvert = false;
+  let avant = null;
+  function ouvrir(texte) {
+    if (ouvert || !texte) return;
+    avant = document.activeElement;
+    fond.querySelector('.carnet-mot-texte').textContent = texte;
+    fond.hidden = false;
+    ouvert = true;
+    setTimeout(() => { if (ouvert) fond.querySelector('.carnet-fermer').focus({ preventScroll: true }); }, 60);
+  }
+  function fermer() {
+    if (!ouvert) return;
+    fond.hidden = true;
+    ouvert = false;
+    avant?.focus?.({ preventScroll: true });
+  }
+  fond.querySelector('.carnet-fermer').addEventListener('click', fermer);
+  fond.addEventListener('pointerdown', (ev) => { if (!carte.contains(ev.target)) { ev.preventDefault(); fermer(); } });
+  document.addEventListener('keydown', (ev) => { if (ouvert && ev.key === 'Escape') fermer(); });
+  return { ouvrir, fermer, get ouvert() { return ouvert; } };
+}

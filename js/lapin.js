@@ -22,9 +22,11 @@ const EN_BOUCLE = new Set(['caresse', 'dort']);
 // Gestes spontanés du coin, avec leur poids : après 12 à 25 s de repos sans toucher, jamais deux fois le même d'affilée.
 const SPONTANES = [['toilette', 3], ['renifle', 2], ['debout', 2], ['etale', 1], ['flop', 0.5], ['menton', 2]];
 // La fleur offerte : la source la pose à 24 cm devant lui (sol plat) ; dans le coin, c'est sous le bord du panier. Une
-// fois lâchée (« offre », 3,1 s), elle tombe plus près, juste sous sa bouche, sur le coussin : décalage de l'os « fleur »
-// (repère du squelette, à l'échelle du modèle).
-const FLEUR_PRES = new THREE.Vector3(0, 0.03, -0.34);
+// fois lâchée (« offre », 3,1 s), elle tombe plus près, entre ses pattes, sur le coussin, et grandit d'une fois et demie
+// pour bien se voir (planche du 11 décembre, variante B) : décalage de l'os « fleur » (repère du squelette, à l'échelle
+// du modèle).
+const FLEUR_PRES = new THREE.Vector3(0.3, 0.03, -0.28);
+const FLEUR_POSEE = 1.5; // échelle de la fleur une fois posée (elle grandit pendant sa chute)
 const OFFRE_LACHE = 3.1;
 const SPONTANE_MIN = 12;
 const SPONTANE_MAX = 25;
@@ -288,6 +290,8 @@ export function creerLapin(secours, { calme = false, tenues = [], nuit = false, 
       offrirFleurModele(couleur);
     },
     get aUneFleur() { return Boolean(modele?.fleur?.visible || enAttente.fleur); },
+    // La fleur offerte, posée devant lui (pour la toucher), ou null.
+    get objetFleur() { return modele?.fleur?.visible ? modele.fleur : null; },
     // Les fleurs de la couronne (couleurs, dans l'ordre des jours ; js/couronne.js) : la k-ième allume « fleur_k ».
     couronne(liste) {
       fleurs = liste.slice();
@@ -451,7 +455,7 @@ export function creerLapin(secours, { calme = false, tenues = [], nuit = false, 
   // remise avant chaque mise à jour du mélangeur (il n'écrit un os que si sa valeur a changé).
   function remettreFleur() {
     const o = modele.os.fleur;
-    if (o?.userData.anim) { o.position.copy(o.userData.anim); o.userData.anim = null; }
+    if (o?.userData.anim) { o.position.copy(o.userData.anim); o.scale.copy(o.userData.animS); o.userData.anim = null; }
   }
   function placerFleur() {
     const o = modele.os.fleur;
@@ -459,7 +463,9 @@ export function creerLapin(secours, { calme = false, tenues = [], nuit = false, 
     let w = 1;
     if (modele.clip === 'offre' && modele.actions.offre) w = THREE.MathUtils.smoothstep(modele.actions.offre.time, OFFRE_LACHE, OFFRE_LACHE + 0.25);
     o.userData.anim = o.position.clone();
+    o.userData.animS = o.scale.clone();
     o.position.addScaledVector(FLEUR_PRES, w);
+    o.scale.multiplyScalar(1 + (FLEUR_POSEE - 1) * w);
   }
 
   function retourRepos() {

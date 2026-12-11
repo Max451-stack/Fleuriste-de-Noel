@@ -65,6 +65,9 @@ export const MESSAGE_SUITE_ARRIVE = 'La suite arrive.';
 // Écrit par `node tools/mots.mjs --lot N` en même temps que les mots ; ne pas le changer à la main. ?lot=N le remplace
 // pour les essais.
 export const LOT_PUBLIE = 3;
+// Le mot de la fleur (dernier palier de la confiance : il offre une fleur ; la toucher ouvre ce mot) : encodé avec le
+// lot 4 par `node tools/mots.mjs --lot 4` (section « Mot de la fleur » de docs/mots-du-jour.md) ; null avant.
+export const MOT_FLEUR = null;
 export const OPTIONS_PAR_DEFAUT = {
   I: {
     vase: JOURS[1].options,

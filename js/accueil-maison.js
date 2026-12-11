@@ -12,7 +12,8 @@ import { creerLapin, tenuesDuJour } from './lapin.js';
 import { creerPenderie } from './penderie.js';
 import { creerCouronne } from './couronne.js';
 import { creerConfiance, PALIERS, NOM } from './confiance.js';
-import { creerCarnet } from './carnet.js';
+import { creerCarnet, creerCarteMot } from './carnet.js';
+import { MOT_FLEUR } from './days.js';
 
 const CIBLE = new THREE.Vector3(0, 1.5, 0.2);
 const AZ = THREE.MathUtils.degToRad(-9);
@@ -95,6 +96,9 @@ export function creerAccueilMaison(conteneur, { options = {}, calme = false, qua
   const confiance = options.coin ? creerConfiance({ jour: jourCoin, fleurDe: options.coin.fleurDe || (() => null), choisi: options.coin.choisi || (() => false) }) : null;
   // Le carnet de confiance (js/carnet.js) : la plaque à son nom, devant le panier, l'ouvre.
   const carnet = confiance ? creerCarnet(coinUi, { confiance, nom: decoder(NOM) }) : null;
+  // Le mot de la fleur (dernier palier) : toucher la fleur qu'il a posée devant lui l'ouvre ; sans le mot (avant le
+  // lot 4), un cœur.
+  const carteMot = confiance ? creerCarteMot(coinUi, { nom: decoder(NOM) }) : null;
   // La penderie (en haut à droite) : pendant qu'elle est ouverte, « Offrir une fleur » et l'indice s'effacent, et la
   // pièce remonte juste assez pour que le lapin reste entier au-dessus du panneau.
   const penderie = options.coin ? creerPenderie(coinUi, {
@@ -437,6 +441,7 @@ export function creerAccueilMaison(conteneur, { options = {}, calme = false, qua
     cacherIndice();
     penderie?.fermer();
     carnet?.fermer();
+    carteMot?.fermer();
     coinUi.hidden = true;
     conteneur.parentElement.classList.remove('en-coin');
     // Le petit lapin de l'accueil porte ce qui a été choisi dans la penderie.
@@ -470,6 +475,19 @@ export function creerAccueilMaison(conteneur, { options = {}, calme = false, qua
     rayon.setFromCamera(souris, coin.camera);
     return rayon.intersectObject(coin.plaque, true).length > 0;
   };
+  // La fleur offerte est petite : un toucher à moins de 40 px de son centre à l'écran compte.
+  const surFleur = (ev) => {
+    const f = coin.lapin.objetFleur;
+    if (!f) return false;
+    f.computeBoundingBox();
+    const c = f.boundingBox.getCenter(new THREE.Vector3()).applyMatrix4(f.matrixWorld);
+    coin.camera.updateMatrixWorld();
+    c.project(coin.camera);
+    const r = renderer.domElement.getBoundingClientRect();
+    const x0 = colonne.large ? colonne.x : 0;
+    const lc = colonne.large ? colonne.w : r.width;
+    return Math.hypot(r.left + x0 + ((c.x + 1) / 2) * lc - ev.clientX, r.top + ((1 - c.y) / 2) * r.height - ev.clientY) < 40;
+  };
   // Le doigt posé dans la pièce mais pas sur lui (ou la souris au survol) : il le suit des yeux.
   let regardDoigt = null;
   const ndcCoin = (ev) => {
@@ -486,6 +504,13 @@ export function creerAccueilMaison(conteneur, { options = {}, calme = false, qua
     if (penderie?.ouverte) { penderie.fermer(); return; }
     // La plaque à son nom : le carnet de confiance (même la nuit, sans le réveiller).
     if (carnet && surPlaque(ev)) { ev.preventDefault(); carnet.ouvrir(); return; }
+    // La fleur qu'il a offerte : son mot (ou un cœur, sans le mot).
+    if (confiance?.debloque(6) && surFleur(ev)) {
+      ev.preventDefault();
+      if (MOT_FLEUR) carteMot.ouvrir(decoder(MOT_FLEUR));
+      else coin.coeurs(1);
+      return;
+    }
     // La nuit : le premier toucher, où qu'il soit, le réveille.
     if (coin.lapin.endormi) { coin.lapin.reveiller(); return; }
     if (!surLapinCoin(ev)) {
