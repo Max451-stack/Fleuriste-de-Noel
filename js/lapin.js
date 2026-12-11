@@ -1,5 +1,5 @@
 // Le lapin du fleuriste : le modèle de Blender (assets/lapin/lapin.glb : deux maillages sur un squelette, « fourrure »
-// et « details », un objet « objet_haltere », ses clips) s'il est livré, sinon le lapin procédural de js/maison.js, qui
+// et « details », les objets « objet_haltere » et « objet_fleur », ses clips) s'il est livré, sinon le lapin procédural de js/maison.js, qui
 // sert de secours. Une seule interface pour l'accueil et le coin du lapin : jouer(nom), toucher(), animer(dt),
 // figer(pose), etat(), plus attache(nom), porter(tenues) et couches(n) ; pour le coin (option vie) : entrer(),
 // regarder(ndc, camera), oublierRegard(), reveiller(), defile().
@@ -16,11 +16,16 @@ import { paramEssai } from './essais.js';
 const RACINE = new URL('../assets/lapin/', import.meta.url);
 const TROIS_TOUCHERS = 1.6; // secondes : trois touchers d'affilée font sortir l'haltère
 // Clips qui commandent aussi les yeux : ils gardent les pistes des paupières, et pas de clignement pendant.
-const GARDE_YEUX = new Set(['caresse', 'dort', 'etale', 'reveil', 'flop']);
+const GARDE_YEUX = new Set(['caresse', 'dort', 'etale', 'reveil', 'flop', 'plaisir', 'clin', 'leche']);
 // Clips joués en boucle, jusqu'au suivant.
 const EN_BOUCLE = new Set(['caresse', 'dort']);
 // Gestes spontanés du coin, avec leur poids : après 12 à 25 s de repos sans toucher, jamais deux fois le même d'affilée.
 const SPONTANES = [['toilette', 3], ['renifle', 2], ['debout', 2], ['etale', 1], ['flop', 0.5], ['menton', 2]];
+// La fleur offerte : la source la pose à 24 cm devant lui (sol plat) ; dans le coin, c'est sous le bord du panier. Une
+// fois lâchée (« offre », 3,1 s), elle tombe plus près, juste sous sa bouche, sur le coussin : décalage de l'os « fleur »
+// (repère du squelette, à l'échelle du modèle).
+const FLEUR_PRES = new THREE.Vector3(0, 0.03, -0.34);
+const OFFRE_LACHE = 3.1;
 const SPONTANE_MIN = 12;
 const SPONTANE_MAX = 25;
 const RENDORMIR = 90; // secondes sans rien, la nuit, avant qu'il se rendorme
@@ -277,6 +282,12 @@ export function creerLapin(secours, { calme = false, tenues = [], nuit = false, 
       tenues = liste;
       if (modele) habillage = habiller();
     },
+    // La fleur qu'il offre (dernier palier de la confiance) : visible devant lui, pétales dans cette couleur.
+    fleurOfferte(couleur) {
+      if (!modele) { enAttente.fleur = couleur; return; }
+      offrirFleurModele(couleur);
+    },
+    get aUneFleur() { return Boolean(modele?.fleur?.visible || enAttente.fleur); },
     // Les fleurs de la couronne (couleurs, dans l'ordre des jours ; js/couronne.js) : la k-ième allume « fleur_k ».
     couronne(liste) {
       fleurs = liste.slice();
@@ -385,6 +396,9 @@ export function creerLapin(secours, { calme = false, tenues = [], nuit = false, 
     racine.rotation.y = place.ry;
     racine.scale.setScalar(place.e);
     secours.parent.add(racine);
+    let langue = null;
+    racine.traverse((o) => { if (o.isMesh && o.material?.name === 'langue') langue = o; });
+    if (langue) langue.visible = false;
     racine.traverse((o) => {
       if (o.isSkinnedMesh) o.frustumCulled = false;
       if (nuit && o.isMesh) matiereNuit(o);
@@ -392,25 +406,30 @@ export function creerLapin(secours, { calme = false, tenues = [], nuit = false, 
     });
     const haltere = racine.getObjectByName('objet_haltere');
     if (haltere) haltere.visible = false;
+    // La fleur qu'il offre au dernier palier de la confiance : cachée tant qu'elle n'est pas offerte (l'os « fleur » la pose
+    // devant lui dans tous les clips). La langue ne se montre que pendant « leche ».
+    const fleur = racine.getObjectByName('objet_fleur');
+    if (fleur) fleur.visible = false;
     // Le lapin procédural se cache (il reste la zone de toucher) ; son ombre de contact reste.
     secours.traverse((o) => { if (o.isMesh && o.name !== 'ombre') o.material.visible = false; });
     const melangeur = new THREE.AnimationMixer(racine);
     const actions = {};
     for (const c of gltf.animations) {
       const clip = c.clone();
-      // « cligne » ne commande que les paupières (il se joue par-dessus) ; caresse, dort, etale, reveil et flop commandent
-      // tout (les yeux compris) ; les autres laissent les paupières libres.
+      // « cligne » ne commande que les paupières (il se joue par-dessus) ; caresse, dort, etale, reveil, flop, plaisir, clin
+      // et leche commandent tout (les yeux compris) ; les autres laissent les paupières libres.
       if (clip.name === 'cligne') clip.tracks = clip.tracks.filter((t) => t.name.startsWith('paupiere'));
       else if (!GARDE_YEUX.has(clip.name)) clip.tracks = clip.tracks.filter((t) => !t.name.startsWith('paupiere'));
       actions[clip.name] = melangeur.clipAction(clip);
     }
     const os = {};
-    for (const n of ['bouche', 'tete_haut', 'cou', 'tete']) os[n] = racine.getObjectByName(n);
-    modele = { racine, melangeur, actions, os, haltere, enCours: null, clip: null, finClip: 0, cligneDans: 3 + Math.random() * 3, tenues: new Map(),
+    for (const n of ['bouche', 'tete_haut', 'cou', 'tete', 'fleur']) os[n] = racine.getObjectByName(n);
+    modele = { racine, melangeur, actions, os, haltere, fleur, langue, enCours: null, clip: null, finClip: 0, cligneDans: 3 + Math.random() * 3, tenues: new Map(),
       depuisGeste: 0, attente: SPONTANE_MIN + Math.random() * (SPONTANE_MAX - SPONTANE_MIN), dernierGeste: null };
     melangeur.addEventListener('finished', (e) => { if (e.action !== actions.cligne && !calme) retourRepos(); });
     regler(nbCouches);
     habillage = habiller();
+    if (enAttente.fleur) offrirFleurModele(enAttente.fleur);
     if (enAttente.figee) figerModele(enAttente.figee);
     else if (enAttente.entrer) entrerModele();
     else jouerModele(enAttente.clip);
@@ -418,6 +437,29 @@ export function creerLapin(secours, { calme = false, tenues = [], nuit = false, 
 
   function voirHaltere(nom) {
     if (modele.haltere) modele.haltere.visible = nom === 'haltere';
+    if (modele.langue) modele.langue.visible = nom === 'leche';
+  }
+  // La fleur offerte : ses pétales (attribut _petale) dans la couleur donnée, puis elle reste visible devant lui.
+  function offrirFleurModele(couleur) {
+    enAttente.fleur = null;
+    if (!modele.fleur) return;
+    teindrePetales(modele.fleur.geometry, couleur);
+    modele.fleur.visible = true;
+    if (calme) { remettreFleur(); placerFleur(); }
+  }
+  // L'os de la fleur rapproché de lui (FLEUR_PRES), une fois la fleur lâchée. Comme pour le regard, la valeur animée est
+  // remise avant chaque mise à jour du mélangeur (il n'écrit un os que si sa valeur a changé).
+  function remettreFleur() {
+    const o = modele.os.fleur;
+    if (o?.userData.anim) { o.position.copy(o.userData.anim); o.userData.anim = null; }
+  }
+  function placerFleur() {
+    const o = modele.os.fleur;
+    if (!o || !modele.fleur?.visible) return;
+    let w = 1;
+    if (modele.clip === 'offre' && modele.actions.offre) w = THREE.MathUtils.smoothstep(modele.actions.offre.time, OFFRE_LACHE, OFFRE_LACHE + 0.25);
+    o.userData.anim = o.position.clone();
+    o.position.addScaledVector(FLEUR_PRES, w);
   }
 
   function retourRepos() {
@@ -553,8 +595,9 @@ export function creerLapin(secours, { calme = false, tenues = [], nuit = false, 
     }
   }
   function appliquerRegard(dt) {
-    // Couché (dort, étalé, flop), il ne tourne pas la tête vers le doigt : le cou se tordrait.
-    const libre = vie && !calme && modele.clip !== 'dort' && modele.clip !== 'etale' && modele.clip !== 'flop';
+    // Couché (dort, étalé, flop), il ne tourne pas la tête vers le doigt : le cou se tordrait. Pendant « offre » non plus :
+    // la fleur tenue dans sa bouche ne suivrait pas la tête.
+    const libre = vie && !calme && !['dort', 'etale', 'flop', 'offre'].includes(modele.clip);
     const actif = regard.actif && libre;
     const cy = actif ? regard.cYaw : 0;
     const cp = actif ? regard.cPitch : 0;
@@ -578,8 +621,10 @@ export function creerLapin(secours, { calme = false, tenues = [], nuit = false, 
       return;
     }
     remettreRegard();
+    remettreFleur();
     modele.melangeur.update(dt);
     appliquerRegard(dt);
+    placerFleur();
     if (Number.isFinite(modele.finClip)) modele.finClip -= dt;
     // Clignement automatique toutes les 3 à 6 s, sauf pendant un clip qui commande les yeux.
     modele.cligneDans -= dt;
@@ -594,12 +639,14 @@ export function creerLapin(secours, { calme = false, tenues = [], nuit = false, 
     if (!modele) { enAttente.figee = pose; return; }
     const a = modele.actions[pose] || modele.actions.repos;
     remettreRegard();
+    remettreFleur();
     modele.melangeur.stopAllAction();
     if (!a) return;
     a.reset().setLoop(THREE.LoopOnce, 1).setEffectiveWeight(1).play();
     a.time = pose === 'repos' ? 0 : a.getClip().duration * 0.5;
     a.paused = true;
     modele.melangeur.update(0);
+    placerFleur();
     modele.enCours = a;
     modele.clip = pose;
     modele.finClip = Infinity;
