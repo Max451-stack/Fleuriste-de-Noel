@@ -7,11 +7,12 @@
 // l'accueil (la caméra recule). Le lapin passe par js/lapin.js (modèle de Blender s'il est livré, sinon le lapin actuel).
 
 import * as THREE from 'three';
-import { construireMaison, UN } from './maison.js';
+import { construireMaison, UN, decoder } from './maison.js';
 import { creerLapin, tenuesDuJour } from './lapin.js';
 import { creerPenderie } from './penderie.js';
 import { creerCouronne } from './couronne.js';
-import { creerConfiance, PALIERS } from './confiance.js';
+import { creerConfiance, PALIERS, NOM } from './confiance.js';
+import { creerCarnet } from './carnet.js';
 
 const CIBLE = new THREE.Vector3(0, 1.5, 0.2);
 const AZ = THREE.MathUtils.degToRad(-9);
@@ -92,6 +93,8 @@ export function creerAccueilMaison(conteneur, { options = {}, calme = false, qua
   const couronne = options.coin ? creerCouronne({ jour: jourCoin, fleurDe: options.coin.fleurDe || (() => null) }) : null;
   // La confiance (js/confiance.js) : une jauge cachée qui ne fait que monter (présence, fleur offerte, caresses).
   const confiance = options.coin ? creerConfiance({ jour: jourCoin, fleurDe: options.coin.fleurDe || (() => null), choisi: options.coin.choisi || (() => false) }) : null;
+  // Le carnet de confiance (js/carnet.js) : la plaque à son nom, devant le panier, l'ouvre.
+  const carnet = confiance ? creerCarnet(coinUi, { confiance, nom: decoder(NOM) }) : null;
   // La penderie (en haut à droite) : pendant qu'elle est ouverte, « Offrir une fleur » et l'indice s'effacent, et la
   // pièce remonte juste assez pour que le lapin reste entier au-dessus du panneau.
   const penderie = options.coin ? creerPenderie(coinUi, {
@@ -247,7 +250,7 @@ export function creerAccueilMaison(conteneur, { options = {}, calme = false, qua
     if (couronne) l?.couronne(couronne.couleurs());
     remplirPanneaux();
     window.__maison = { triangles: maison.userData.triangles, cellules: maison.userData.cellules.length, camera, renderer, maison, projeter: (v) => v.clone().project(camera), panneauxRestants: () => restants,
-      lapin: () => lapinAccueil, coin: () => coin, mode: () => mode, confiance: () => confiance };
+      lapin: () => lapinAccueil, coin: () => coin, mode: () => mode, confiance: () => confiance, carnet: () => carnet };
   }
 
   // Panneaux à remplir : d'abord les fleurs des jardinières (aperçus de la vraie fleur), puis les bouquets de la vitrine.
@@ -433,6 +436,7 @@ export function creerAccueilMaison(conteneur, { options = {}, calme = false, qua
     if (mode !== 'coin') return Promise.resolve();
     cacherIndice();
     penderie?.fermer();
+    carnet?.fermer();
     coinUi.hidden = true;
     conteneur.parentElement.classList.remove('en-coin');
     // Le petit lapin de l'accueil porte ce qui a été choisi dans la penderie.
@@ -457,6 +461,15 @@ export function creerAccueilMaison(conteneur, { options = {}, calme = false, qua
     rayon.setFromCamera(souris, coin.camera);
     return rayon.intersectObject(coin.lapin.objet, true).length > 0;
   };
+  const surPlaque = (ev) => {
+    if (!coin.plaque) return false;
+    const r = renderer.domElement.getBoundingClientRect();
+    const x0 = colonne.large ? colonne.x : 0;
+    const lc = colonne.large ? colonne.w : r.width;
+    souris.set(((ev.clientX - r.left - x0) / lc) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
+    rayon.setFromCamera(souris, coin.camera);
+    return rayon.intersectObject(coin.plaque, true).length > 0;
+  };
   // Le doigt posé dans la pièce mais pas sur lui (ou la souris au survol) : il le suit des yeux.
   let regardDoigt = null;
   const ndcCoin = (ev) => {
@@ -471,6 +484,8 @@ export function creerAccueilMaison(conteneur, { options = {}, calme = false, qua
     if (!coin) return;
     // Penderie ouverte : toucher la pièce la ferme, sans autre geste.
     if (penderie?.ouverte) { penderie.fermer(); return; }
+    // La plaque à son nom : le carnet de confiance (même la nuit, sans le réveiller).
+    if (carnet && surPlaque(ev)) { ev.preventDefault(); carnet.ouvrir(); return; }
     // La nuit : le premier toucher, où qu'il soit, le réveille.
     if (coin.lapin.endormi) { coin.lapin.reveiller(); return; }
     if (!surLapinCoin(ev)) {

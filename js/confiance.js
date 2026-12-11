@@ -15,6 +15,9 @@
 import { creerCouronne } from './couronne.js';
 
 const CLE = 'fleuriste-confiance';
+// Son nom, pour la plaque devant le panier et le titre du carnet : encodé (règle 6 de CLAUDE.md, jamais en clair),
+// décodé au moment de l'afficher (decoder de js/maison.js).
+export const NOM = 'UG9sbw==';
 const DEPART_MAX = 14;
 const CARESSES_PAR_POINT = 3;
 const CARESSES_MAX_JOUR = 2; // points de caresses par jour, au plus

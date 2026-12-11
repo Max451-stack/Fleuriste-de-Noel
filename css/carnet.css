@@ -1,0 +1,33 @@
+/* ---------- Le carnet de confiance (js/carnet.js) : une petite carte crème au milieu du coin, Georgia gras, son nom en
+   titre, les six paliers en lignes (atteint : vert de la penderie ; à venir : grisé). Aucun point, aucune barre.
+   Mode calme : sans animation. ---------- */
+.carnet-fond {
+  position: absolute; inset: 0; display: grid; place-items: center; padding: 20px; pointer-events: auto;
+  background: rgba(40, 28, 18, 0.28); animation: coin-fondu 0.25s ease-out;
+}
+.carnet-fond[hidden] { display: none; }
+.carnet {
+  width: min(100%, 340px); max-height: 86%; overflow-y: auto; padding: 14px 16px 16px; border-radius: 20px;
+  background: rgba(251, 244, 230, 0.98); color: #3A2416; box-shadow: 0 12px 32px rgba(58, 36, 22, 0.28);
+  font-family: Georgia, 'Times New Roman', serif; animation: carnet-pose 0.28s ease-out;
+}
+@keyframes carnet-pose { from { transform: translateY(14px) scale(0.98); opacity: 0; } to { transform: none; opacity: 1; } }
+.carnet-tete { display: flex; align-items: center; justify-content: space-between; }
+.carnet-tete h2 { margin: 0; font: 700 24px Georgia, 'Times New Roman', serif; }
+.carnet-fermer {
+  width: 44px; height: 44px; margin: -6px -8px -6px 0; border: 0; border-radius: 22px; background: none; color: #3A2416;
+  font: 400 28px/1 Georgia, serif; cursor: pointer;
+}
+.carnet-fermer:focus-visible { outline: 3px solid rgba(201, 162, 117, 0.85); outline-offset: 2px; }
+.carnet-sous-titre { margin: 0 0 8px; font: italic 700 14px Georgia, 'Times New Roman', serif; color: #7A5A3E; }
+.carnet-paliers { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.carnet-palier { display: flex; align-items: center; gap: 10px; padding: 6px 4px; border-top: 1px solid #E8DAC2; color: #A3927C; }
+.carnet-palier:first-child { border-top: 0; }
+.carnet-tete-lapin { --carnet-fond: #EFE5D3; flex: none; width: 36px; height: 36px; display: grid; place-items: center; border-radius: 18px; background: var(--carnet-fond); color: #C9BBA6; }
+.carnet-texte { display: grid; gap: 1px; font: 700 13px/1.3 Georgia, 'Times New Roman', serif; }
+.carnet-texte strong { font-size: 15px; }
+.carnet-palier.atteint { color: #3A2416; }
+.carnet-palier.atteint .carnet-tete-lapin { --carnet-fond: #E9EFE4; color: #3F5E4A; box-shadow: inset 0 0 0 2px #3F5E4A; }
+.carnet-palier.atteint .carnet-texte span { color: #5C4430; font-weight: 400; }
+.coin-ui.calme .carnet-fond, .coin-ui.calme .carnet { animation: none; }
+@media (prefers-reduced-motion: reduce) { .carnet-fond, .carnet { animation: none; } }

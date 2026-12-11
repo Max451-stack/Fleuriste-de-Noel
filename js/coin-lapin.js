@@ -13,7 +13,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { construireLapin, VARIANTES_LAPIN } from './maison.js';
+import { construireLapin, VARIANTES_LAPIN, decoder } from './maison.js';
+import { NOM } from './confiance.js';
 import { creerLapin, tenuesDuJour } from './lapin.js';
 
 const C = {
@@ -56,6 +57,8 @@ const RENIFLE_MIN = 1.0;
 const TAILLE_FLEUR = 0.15; // taille de la petite fleur offerte, en vraie grandeur
 const DUREE_VERS_COURONNE = 0.5; // la fleur quitte sa bouche et monte vers sa couronne
 const COEUR = { montee: 0.15, duree: 1.2, taille: 0.07, calme: 1 }; // le cœur d'une fête : monte de 15 cm en 1,2 s
+// Son nom (NOM de js/confiance.js, encodé) est peint sur une plaque accrochée devant le panier : la toucher ouvre le carnet.
+const PLAQUE = { l: 0.13, h: 0.046, e: 0.008, rayon: 0.307, y: 0.094 }; // vraie grandeur ; haut sous le bord du panier
 const COUCHES = 16; // couches de poils dans le coin (aucune sur l'accueil, où il est petit)
 const COUCHES_PEINE = 12; // si le téléphone passe sous 30 images par seconde
 // Ombre de contact du lapin (vraie grandeur) : taille assis, allongement couché, effet d'un saut (par mètre de hauteur).
@@ -496,6 +499,45 @@ export function construireCoin({ jour = 0, calme = false, apercu = null, imageBo
     prechargerDecor(renderer).then(poserDecorCuit);
   }
 
+  // ---------- La plaque à son nom, accrochée devant le panier (côté caméra), éclairée par les lumières du coin ----------
+  const plaque = (() => {
+    const c = document.createElement('canvas');
+    c.width = 512; c.height = 182;
+    const g = c.getContext('2d');
+    g.fillStyle = '#C9A06E';
+    g.beginPath(); g.roundRect(4, 4, 504, 174, 34); g.fill();
+    // veines du bois
+    g.strokeStyle = 'rgba(122, 82, 54, 0.22)'; g.lineWidth = 3;
+    for (let i = 0; i < 7; i++) { g.beginPath(); const y = 26 + i * 22; g.moveTo(24, y); g.bezierCurveTo(170, y - 9, 330, y + 11, 488, y - 3); g.stroke(); }
+    g.lineWidth = 8; g.strokeStyle = '#7A5236';
+    g.beginPath(); g.roundRect(8, 8, 496, 166, 30); g.stroke();
+    g.fillStyle = '#4A2E1C'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.font = '700 108px Georgia, "Times New Roman", serif';
+    g.fillText(decoder(NOM), 256, 98);
+    const carte = new THREE.CanvasTexture(c);
+    carte.colorSpace = THREE.SRGBColorSpace;
+    carte.anisotropy = renderer ? renderer.capabilities.getMaxAnisotropy() : 1;
+    const bois = new THREE.MeshStandardMaterial({ color: '#B88C5E', roughness: 0.85, metalness: 0 });
+    const face = new THREE.MeshStandardMaterial({ map: carte, roughness: 0.8, metalness: 0 });
+    // BoxGeometry : faces +x, -x, +y, -y, +z (devant), -z
+    const planche = new THREE.Mesh(new THREE.BoxGeometry(PLAQUE.l, PLAQUE.h, PLAQUE.e), [bois, bois, bois, bois, face, bois]);
+    const groupe = new THREE.Group();
+    groupe.add(planche);
+    // deux ficelles jusqu'au bord du panier
+    const ficelle = new THREE.MeshStandardMaterial({ color: '#6B4A32', roughness: 0.9, metalness: 0 });
+    const haut = basPanier + 0.13 - PLAQUE.y;
+    for (const sx of [-1, 1]) {
+      const f = new THREE.Mesh(new THREE.CylinderGeometry(0.0013, 0.0013, haut, 5), ficelle);
+      f.position.set(sx * PLAQUE.l * 0.36, PLAQUE.h / 2 + haut / 2 - 0.004, -PLAQUE.e / 2);
+      groupe.add(f);
+    }
+    groupe.position.set(PLACE_LAPIN.x + Math.sin(AZIMUT) * PLAQUE.rayon, PLAQUE.y, PLACE_LAPIN.z + Math.cos(AZIMUT) * PLAQUE.rayon);
+    groupe.rotation.set(-0.08, AZIMUT, 0, 'YXZ'); // tournée vers la caméra, le haut contre l'osier
+    groupe.name = 'plaque-nom';
+    scene.add(groupe);
+    return groupe;
+  })();
+
   // ---------- Le lapin : celui de Blender (le lapin procédural en secours), éclairé par les lumières du coin ----------
   const v = VARIANTES_LAPIN[1];
   const matLapin = () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0 });
@@ -780,6 +822,7 @@ export function construireCoin({ jour = 0, calme = false, apercu = null, imageBo
     basLapin,
     decaler,
     offrirFleur,
+    plaque,
     coeurs,
     offrirSaFleur,
     get fleurEnCours() { return Boolean(fleur); },
