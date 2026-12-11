@@ -11,6 +11,7 @@ import { construireMaison, UN } from './maison.js';
 import { creerLapin, tenuesDuJour } from './lapin.js';
 import { creerPenderie } from './penderie.js';
 import { creerCouronne } from './couronne.js';
+import { creerConfiance } from './confiance.js';
 
 const CIBLE = new THREE.Vector3(0, 1.5, 0.2);
 const AZ = THREE.MathUtils.degToRad(-9);
@@ -85,6 +86,8 @@ export function creerAccueilMaison(conteneur, { options = {}, calme = false, qua
   conteneur.parentElement.appendChild(coinUi);
   // La couronne de fleurs (js/couronne.js) : les fleurs offertes, et celles des jours 1 à 6 (rattrapage).
   const couronne = options.coin ? creerCouronne({ jour: jourCoin, fleurDe: options.coin.fleurDe || (() => null) }) : null;
+  // La confiance (js/confiance.js) : une jauge cachée qui ne fait que monter (présence, fleur offerte, caresses).
+  const confiance = options.coin ? creerConfiance({ jour: jourCoin, fleurDe: options.coin.fleurDe || (() => null), choisi: options.coin.choisi || (() => false) }) : null;
   // La penderie (en haut à droite) : pendant qu'elle est ouverte, « Offrir une fleur » et l'indice s'effacent, et la
   // pièce remonte juste assez pour que le lapin reste entier au-dessus du panneau.
   const penderie = options.coin ? creerPenderie(coinUi, {
@@ -135,7 +138,7 @@ export function creerAccueilMaison(conteneur, { options = {}, calme = false, qua
     coin.offrirFleur(options.apercu(f.espece, f.couleur, f.role, f.ligne), {
       quandPartie: () => {
         if (!couronne) return;
-        couronne.offrir(f.couleur);
+        if (couronne.offrir(f.couleur)) confiance?.fleurOfferte();
         const liste = couronne.couleurs();
         coin.lapin.couronne(liste);
         lapinAccueil?.couronne(liste);
@@ -233,7 +236,7 @@ export function creerAccueilMaison(conteneur, { options = {}, calme = false, qua
     if (couronne) l?.couronne(couronne.couleurs());
     remplirPanneaux();
     window.__maison = { triangles: maison.userData.triangles, cellules: maison.userData.cellules.length, camera, renderer, maison, projeter: (v) => v.clone().project(camera), panneauxRestants: () => restants,
-      lapin: () => lapinAccueil, coin: () => coin, mode: () => mode };
+      lapin: () => lapinAccueil, coin: () => coin, mode: () => mode, confiance: () => confiance };
   }
 
   // Panneaux à remplir : d'abord les fleurs des jardinières (aperçus de la vraie fleur), puis les bouquets de la vitrine.
@@ -406,6 +409,7 @@ export function creerAccueilMaison(conteneur, { options = {}, calme = false, qua
     regardDoigt = null;
     // La nuit il dort ; avec une tenue jamais montrée, le défilé ; sinon le repos.
     coin.lapin.entrer();
+    confiance?.presence();
     conteneur.parentElement.classList.add('en-coin');
     coinFleur.hidden = !options.coin?.fleurDuJour?.();
     coinUi.hidden = false;
@@ -491,6 +495,7 @@ export function creerAccueilMaison(conteneur, { options = {}, calme = false, qua
       coin.lapin.toucher();
       return;
     }
+    confiance?.caresse();
     const t = performance.now() / 1000;
     // Une longue caresse (4 s sans interruption) : il se laisse tomber sur le flanc au lever du doigt, au lieu de revenir
     // au repos ; ce trait ne compte pas pour le binky. Rien en mode calme, endormi ou au réveil, ni plus d'un toutes les 45 s.

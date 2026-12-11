@@ -391,6 +391,8 @@ export function demarrerApp(api) {
           jour: aujourdhui,
           fleurDe,
           fleurDuJour: () => fleurDe(aujourdhui),
+          // Un choix fait ce jour-là (pas une surprise) : la présence du jour, pour la confiance (js/confiance.js).
+          choisi: (jour) => Boolean(choix[jour] && !choix[jour].surprise),
         },
       },
       calme: params.has('calme'),
