@@ -11,7 +11,7 @@ import { construireMaison, UN } from './maison.js';
 import { creerLapin, tenuesDuJour } from './lapin.js';
 import { creerPenderie } from './penderie.js';
 import { creerCouronne } from './couronne.js';
-import { creerConfiance } from './confiance.js';
+import { creerConfiance, PALIERS } from './confiance.js';
 
 const CIBLE = new THREE.Vector3(0, 1.5, 0.2);
 const AZ = THREE.MathUtils.degToRad(-9);
@@ -23,6 +23,10 @@ const CARESSES_BINKY = 4; // caresses avant un binky
 const BINKY_MIN = 10; // secondes entre deux binkies
 const CARESSE_FLOP = 4; // secondes de caresse sans interruption : au lever du doigt, il se laisse tomber sur le flanc
 const FLOP_MIN = 45; // secondes entre deux flops après une caresse
+const INDICE_ATTENTE = 15; // secondes dans le coin sans toucher, un palier en attente : l'indice « Caresse-le » revient
+// Les fêtes de la confiance : le geste et le nombre de cœurs de chaque palier (le dernier : « offre », sans cœur).
+const FETES = { 1: { coeurs: 1 }, 2: { clip: 'plaisir', coeurs: 1 }, 3: { clip: 'clin', coeurs: 1 }, 4: { clip: 'flop', coeurs: 2 }, 5: { clip: 'leche', coeurs: 3 } };
+const ROSE = '#F2A7B8'; // la fleur offerte, sans couronne ni fleur du jour
 const P = new URLSearchParams(location.search);
 const IPS = P.has('ips') || P.has('debug');
 
@@ -106,11 +110,14 @@ export function creerAccueilMaison(conteneur, { options = {}, calme = false, qua
   const CLE_INDICE = 'fleuriste-coin-indice';
   let indiceVu = false; // si le stockage est indisponible : une fois par chargement de la page
   let finIndice = 0;
-  function montrerIndice() {
-    try { if (localStorage.getItem(CLE_INDICE) === '1') return; } catch { /* stockage indisponible */ }
-    if (indiceVu) return;
-    indiceVu = true;
-    try { localStorage.setItem(CLE_INDICE, '1'); } catch { /* stockage indisponible */ }
+  // L'indice « Caresse-le » : à la première visite ; et de nouveau (forcer) quand un palier de la confiance attend.
+  function montrerIndice(forcer = false) {
+    if (!forcer) {
+      try { if (localStorage.getItem(CLE_INDICE) === '1') return; } catch { /* stockage indisponible */ }
+      if (indiceVu) return;
+      indiceVu = true;
+      try { localStorage.setItem(CLE_INDICE, '1'); } catch { /* stockage indisponible */ }
+    }
     const o = coin.lapin.objet;
     const p = o.getWorldPosition(new THREE.Vector3());
     p.y += 0.065 * o.scale.x; // le dos : la main s'y pose, l'étiquette au-dessus
@@ -136,6 +143,7 @@ export function creerAccueilMaison(conteneur, { options = {}, calme = false, qua
     const f = options.coin?.fleurDuJour?.();
     if (!f) return;
     coin.offrirFleur(options.apercu(f.espece, f.couleur, f.role, f.ligne), {
+      menton: Boolean(confiance?.debloque(4)),
       quandPartie: () => {
         if (!couronne) return;
         if (couronne.offrir(f.couleur)) confiance?.fleurOfferte();
@@ -160,9 +168,12 @@ export function creerAccueilMaison(conteneur, { options = {}, calme = false, qua
     p.project(coin.camera);
     const r = renderer.domElement.getBoundingClientRect();
     coinBulle.querySelector('span').textContent = texte;
-    coinBulle.style.left = `${((p.x + 1) / 2) * (colonne.large ? colonne.w : r.width)}px`;
-    coinBulle.style.top = `${((1 - p.y) / 2) * r.height - 18}px`;
     coinBulle.hidden = false;
+    // Centrée au-dessus de sa tête, mais toujours entière dans l'écran (une bulle longue passe à la ligne).
+    const largeur = colonne.large ? colonne.w : r.width;
+    const demi = coinBulle.offsetWidth / 2 + 8;
+    coinBulle.style.left = `${Math.min(Math.max(((p.x + 1) / 2) * largeur, demi), largeur - demi)}px`;
+    coinBulle.style.top = `${((1 - p.y) / 2) * r.height - 18}px`;
     clearTimeout(finBulle);
     finBulle = setTimeout(() => { coinBulle.hidden = true; }, reduit ? 3500 : 3000);
   }
@@ -387,6 +398,8 @@ export function creerAccueilMaison(conteneur, { options = {}, calme = false, qua
       mesurerColonne();
       coin.cadrer(colonne.w, colonne.h);
       if (couronne) coin.lapin.couronne(couronne.couleurs());
+      // Le dernier palier fêté : la fleur qu'il a offerte reste devant lui.
+      if (confiance?.debloque(6)) coin.lapin.fleurOfferte(confiance.fleur || couleurFleurOfferte());
       return coin;
     });
     return coinPret;
@@ -410,6 +423,7 @@ export function creerAccueilMaison(conteneur, { options = {}, calme = false, qua
     // La nuit il dort ; avec une tenue jamais montrée, le défilé ; sinon le repos.
     coin.lapin.entrer();
     confiance?.presence();
+    visite = { fete: false, indice: false, toucher: performance.now() };
     conteneur.parentElement.classList.add('en-coin');
     coinFleur.hidden = !options.coin?.fleurDuJour?.();
     coinUi.hidden = false;
@@ -453,6 +467,7 @@ export function creerAccueilMaison(conteneur, { options = {}, calme = false, qua
   };
   function toucherCoin(ev) {
     cacherIndice();
+    visite.toucher = performance.now();
     if (!coin) return;
     // Penderie ouverte : toucher la pièce la ferme, sans autre geste.
     if (penderie?.ouverte) { penderie.fermer(); return; }
@@ -461,6 +476,8 @@ export function creerAccueilMaison(conteneur, { options = {}, calme = false, qua
     if (!surLapinCoin(ev)) {
       regardDoigt = ev.pointerId;
       coin.lapin.regarder(ndcCoin(ev), coin.camera);
+      // Palier 1 de la confiance : il tourne la tête vers le doigt et renifle (une fois sur trois).
+      if (!reduit && confiance?.debloque(1) && coin.lapin.etat().clip === 'repos' && Math.random() < 1 / 3) coin.lapin.jouer('renifle');
       return;
     }
     coin.lapin.oublierRegard();
@@ -492,10 +509,14 @@ export function creerAccueilMaison(conteneur, { options = {}, calme = false, qua
     if (coin.fleurEnCours) return;
     if (!tr.glisse) {
       caresse.active = false;
-      coin.lapin.toucher();
+      // Palier 3 de la confiance : un toucher sur six fait un clin d'œil au lieu du bond (les trois touchers de l'haltère
+      // restent comptés).
+      if (coin.lapin.toucher() === 'bond' && !reduit && confiance?.debloque(3) && Math.random() < 1 / 6) coin.lapin.jouer('clin');
       return;
     }
     confiance?.caresse();
+    // La fête d'un palier atteint et pas encore fêté : quand le doigt se lève (une par visite ; le 24, une par caresse).
+    if (feterPalier()) return;
     const t = performance.now() / 1000;
     // Une longue caresse (4 s sans interruption) : il se laisse tomber sur le flanc au lever du doigt, au lieu de revenir
     // au repos ; ce trait ne compte pas pour le binky. Rien en mode calme, endormi ou au réveil, ni plus d'un toutes les 45 s.
@@ -503,7 +524,8 @@ export function creerAccueilMaison(conteneur, { options = {}, calme = false, qua
     if (longue && !reduit && coin.lapin.modele && !coin.lapin.endormi && !caresse.auReveil && t - flopCaresse >= FLOP_MIN) {
       flopCaresse = t;
       caresse.active = false;
-      coin.lapin.jouer('flop');
+      // Palier 5 de la confiance : une caresse longue sur quatre finit par un coup de langue au lieu du flop.
+      coin.lapin.jouer(confiance?.debloque(5) && Math.random() < 1 / 4 ? 'leche' : 'flop');
       return;
     }
     caresse.nombre++;
@@ -512,8 +534,52 @@ export function creerAccueilMaison(conteneur, { options = {}, calme = false, qua
       caresse.binky = t;
       caresse.active = false;
       coin.lapin.jouer('binky');
+      return;
+    }
+    // Palier 2 de la confiance : une caresse sur trois finit par « plaisir » (yeux fermés, ronron).
+    if (!reduit && confiance?.debloque(2) && coin.lapin.modele && Math.random() < 1 / 3) {
+      caresse.active = false;
+      coin.lapin.jouer('plaisir');
     }
   };
+  // ---------- La confiance : les fêtes des paliers ----------
+  let visite = { fete: false, indice: false, toucher: 0 };
+  // La fleur qu'il offre : la couleur de la dernière fleur entrée dans sa couronne, sinon celle du jour, sinon rose.
+  function couleurFleurOfferte() {
+    return couronne?.couleurs().at(-1) || options.coin?.fleurDuJour?.()?.couleur || ROSE;
+  }
+  // Un palier à fêter maintenant : atteint, pas encore fêté, et pas déjà une fête dans cette visite (sauf le 24).
+  function palierEnAttente() {
+    if (!confiance || !coin) return 0;
+    if (visite.fete && jourCoin !== 24) return 0;
+    return confiance.prochain();
+  }
+  function feterPalier() {
+    const n = palierEnAttente();
+    if (!n || coin.lapin.endormi) return false;
+    confiance.feter(n);
+    visite.fete = true;
+    const p = PALIERS[n - 1];
+    // Un geste remplace la caresse (sinon, elle finit comme d'habitude, au repos).
+    if (n === 6) {
+      const c = couleurFleurOfferte();
+      confiance.garderFleur(c);
+      const d = coin.offrirSaFleur(confiance.fleur || c);
+      if (d) caresse.active = false;
+      // La bulle quand il pose la fleur devant lui (tout de suite en mode calme).
+      setTimeout(() => { if (mode === 'coin') montrerBulle(p.bulle); }, d ? 3400 : 0);
+      return true;
+    }
+    const f = FETES[n];
+    if (f.clip && !reduit && coin.lapin.modele) {
+      caresse.active = false;
+      coin.lapin.jouer(f.clip);
+    }
+    coin.coeurs(f.coeurs);
+    // La bulle une fois les cœurs montés (ensemble en mode calme).
+    setTimeout(() => { if (mode === 'coin') montrerBulle(p.bulle); }, reduit ? 0 : 900);
+    return true;
+  }
   renderer.domElement.addEventListener('pointerup', finTrait);
   renderer.domElement.addEventListener('pointercancel', finTrait);
   renderer.domElement.addEventListener('pointerleave', (ev) => { if (ev.pointerType === 'mouse' && mode === 'coin') coin?.lapin.oublierRegard(); });
@@ -636,6 +702,10 @@ export function creerAccueilMaison(conteneur, { options = {}, calme = false, qua
         coin.lapin.jouer('repos');
       }
       coin.animer(dt);
+      if (!visite.indice && performance.now() - visite.toucher > INDICE_ATTENTE * 1000 && palierEnAttente() && !coin.lapin.endormi) {
+        visite.indice = true;
+        montrerIndice(true);
+      }
       // Le coin est rendu comme le banc d'essai du lapin (rendu tonal « neutre ») ; l'accueil garde le sien.
       renderer.toneMapping = THREE.NeutralToneMapping;
       if (colonne.large) {

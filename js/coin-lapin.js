@@ -6,7 +6,9 @@
 // Restent dynamiques : le lapin (lumières et environnement du banc d'essai, plus la lampe et la lune), le coussin de la
 // semaine, l'image du bouquet, la fleur offerte. On y arrive en touchant le lapin sur l'accueil ; le bouton Maison
 // ramène à l'accueil.
-// Bonus seulement (aucune jauge, aucun besoin, rien qui baisse si on ne vient pas) : caresse, binky, fleur offerte.
+// Bonus seulement (aucun besoin, rien qui baisse si on ne vient pas, aucun reproche) : caresse, binky, fleur offerte. La
+// confiance (js/confiance.js) est une jauge cachée, dans cet esprit : elle ne fait que monter, aucun chiffre n'est
+// affiché, et chaque palier est fêté après une caresse (un cœur, un petit geste de plaisir), puis débloque un comportement.
 
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -53,6 +55,7 @@ const HAUTEUR_LAPIN = 0.64; // le lapin un peu sous le milieu de l'image (part d
 const RENIFLE_MIN = 1.0;
 const TAILLE_FLEUR = 0.15; // taille de la petite fleur offerte, en vraie grandeur
 const DUREE_VERS_COURONNE = 0.5; // la fleur quitte sa bouche et monte vers sa couronne
+const COEUR = { montee: 0.15, duree: 1.2, taille: 0.07, calme: 1 }; // le cœur d'une fête : monte de 15 cm en 1,2 s
 const COUCHES = 16; // couches de poils dans le coin (aucune sur l'accueil, où il est petit)
 const COUCHES_PEINE = 12; // si le téléphone passe sous 30 images par seconde
 // Ombre de contact du lapin (vraie grandeur) : taille assis, allongement couché, effet d'un saut (par mètre de hauteur).
@@ -642,7 +645,8 @@ export function construireCoin({ jour = 0, calme = false, apercu = null, imageBo
   // vers sa couronne (il ne la mange plus) ; quandPartie() est appelé à ce moment-là (la couronne gagne sa fleur). Mode
   // calme : la fleur disparaît d'un coup après le reniflement. Rien ne change dans le bouquet.
   let fleur = null; // { sprite, t, phase, duree, base, quandPartie, depart, cible }
-  function offrirFleur(url, { quandPartie = null } = {}) {
+  // menton (palier 4 de la confiance) : après le reniflement, il frotte son menton sur la fleur avant qu'elle parte.
+  function offrirFleur(url, { quandPartie = null, menton = false } = {}) {
     if (fleur || !url) return false;
     const tex = new THREE.TextureLoader().load(url);
     tex.colorSpace = THREE.SRGBColorSpace;
@@ -657,7 +661,7 @@ export function construireCoin({ jour = 0, calme = false, apercu = null, imageBo
     const pS = pB.clone().addScaledVector(camera.position.clone().sub(pB).normalize(), 0.05).add(new THREE.Vector3(0, -0.012, 0));
     bouche.add(sprite);
     sprite.position.copy(bouche.worldToLocal(pS));
-    fleur = { sprite, t: 0, phase: 'renifle', duree: Math.max(RENIFLE_MIN, lapin.jouer('renifle') || 0), base: TAILLE_FLEUR / ech, quandPartie };
+    fleur = { sprite, t: 0, phase: 'renifle', duree: Math.max(RENIFLE_MIN, lapin.jouer('renifle') || 0), base: TAILLE_FLEUR / ech, quandPartie, menton: menton && !calme && lapin.modele };
     return true;
   }
   function finirFleur() {
@@ -675,6 +679,21 @@ export function construireCoin({ jour = 0, calme = false, apercu = null, imageBo
       // Un clip plus court que le reniflement recommence jusqu'au bout.
       if (fleur.t < fleur.duree - 0.3 && lapin.etat().clip !== 'renifle') lapin.jouer('renifle');
       if (fleur.t < fleur.duree) return;
+      if (fleur.menton) {
+        // Palier 4 : la fleur reste devant lui, il y frotte son menton.
+        scene.attach(fleur.sprite);
+        fleur.menton = false;
+        fleur.phase = 'menton';
+        fleur.t = 0;
+        fleur.duree = lapin.jouer('menton') || 0;
+        return;
+      }
+    }
+    if (fleur.phase === 'menton') {
+      if (fleur.t < fleur.duree) return;
+      fleur.phase = 'renifle';
+    }
+    if (fleur.phase === 'renifle') {
       // La fleur quitte sa bouche : elle est dans sa couronne.
       fleur.quandPartie?.();
       if (calme) { finirFleur(); return; }
@@ -697,6 +716,62 @@ export function construireCoin({ jour = 0, calme = false, apercu = null, imageBo
   }
 
 
+  // ---------- Les cœurs d'une fête de la confiance : une petite image dessinée (1 à 3 cœurs roses), un seul appel de dessin ----------
+  let coeur = null; // { sprite, t, depart }
+  function texteCoeurs(n) {
+    const c = document.createElement('canvas');
+    c.width = 64 * n; c.height = 64;
+    const g = c.getContext('2d');
+    for (let i = 0; i < n; i++) {
+      const x = 32 + i * 64, y = 34 - (i % 2) * 6, r = 12;
+      g.beginPath();
+      g.moveTo(x, y + r * 1.25);
+      g.bezierCurveTo(x - r * 2.1, y - r * 0.1, x - r * 1.1, y - r * 1.9, x, y - r * 0.75);
+      g.bezierCurveTo(x + r * 1.1, y - r * 1.9, x + r * 2.1, y - r * 0.1, x, y + r * 1.25);
+      g.fillStyle = '#F2A0B4';
+      g.fill();
+      g.lineWidth = 2.5; g.strokeStyle = 'rgba(255,255,255,0.85)'; g.stroke();
+      g.beginPath(); g.ellipse(x - r * 0.55, y - r * 0.55, r * 0.28, r * 0.18, -0.6, 0, Math.PI * 2);
+      g.fillStyle = 'rgba(255,255,255,0.7)'; g.fill();
+    }
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  }
+  function coeurs(n = 1) {
+    finirCoeur();
+    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texteCoeurs(n), transparent: true, depthTest: false, toneMapped: false }));
+    sprite.scale.set(COEUR.taille * n, COEUR.taille, 1);
+    sprite.renderOrder = 10;
+    const depart = lapin.attache('tete_haut').getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, 0.03, 0));
+    sprite.position.copy(depart);
+    scene.add(sprite);
+    coeur = { sprite, t: 0, depart };
+  }
+  function finirCoeur() {
+    if (!coeur) return;
+    coeur.sprite.removeFromParent();
+    coeur.sprite.material.map.dispose();
+    coeur.sprite.material.dispose();
+    coeur = null;
+  }
+  function animerCoeur(dt) {
+    if (!coeur) return;
+    coeur.t += dt;
+    if (calme) { if (coeur.t >= COEUR.calme) finirCoeur(); return; } // mode calme : fixe 1 s
+    const k = Math.min(1, coeur.t / COEUR.duree);
+    coeur.sprite.position.copy(coeur.depart).add(new THREE.Vector3(0, COEUR.montee * (1 - (1 - k) * (1 - k)), 0));
+    coeur.sprite.material.opacity = 1 - Math.max(0, (k - 0.55) / 0.45);
+    if (k >= 1) finirCoeur();
+  }
+  // Le dernier palier : il offre une fleur (la fleur sort de sa couronne, il la ramasse, la montre et la pose devant lui) ;
+  // en mode calme, elle apparaît directement devant lui. Renvoie la durée du geste.
+  function offrirSaFleur(couleur) {
+    lapin.fleurOfferte(couleur);
+    if (calme || !lapin.modele) return 0;
+    return lapin.jouer('offre') || 0;
+  }
+
   return {
     scene,
     camera,
@@ -705,12 +780,15 @@ export function construireCoin({ jour = 0, calme = false, apercu = null, imageBo
     basLapin,
     decaler,
     offrirFleur,
+    coeurs,
+    offrirSaFleur,
     get fleurEnCours() { return Boolean(fleur); },
     animer(dt) {
       surveillerFluidite();
       lapin.animer(dt);
       poserOmbre();
       animerFleur(dt);
+      animerCoeur(dt);
       if (decalage.v !== decalage.cible) {
         const e = decalage.cible - decalage.v;
         decalage.v = Math.abs(e) < 0.5 ? decalage.cible : decalage.v + e * (1 - Math.exp(-dt * 12));
